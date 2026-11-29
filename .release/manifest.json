@@ -3416,13 +3416,17 @@
       "backend_commits": [
         "51550dbc5b7227510bab20d31e1c8d78127a8f89",
         "df1c456c85b016f53596b5ea2c55b25487b84890",
-        "968710248df9d061db241eecd32f9cb3d03f7448"
+        "968710248df9d061db241eecd32f9cb3d03f7448",
+        "4dd587d82bbb6817eed452474c0a6c6945d4c686"
       ],
       "frontend_commits": [
         "6ad0a9dea129d1fb60e52a8b518752dfe33156d9",
-        "63baffe22c468a3f55b8e6cfa082bad43c2200e5"
+        "63baffe22c468a3f55b8e6cfa082bad43c2200e5",
+        "1675be7932faa8e2493d35d7b13c688ef8a228ed"
       ],
-      "migrations": []
+      "migrations": [
+        "neon/migrations/20261129_014_radar_engine_ingest_diagnostics.sql"
+      ]
     }
   ]
 }
