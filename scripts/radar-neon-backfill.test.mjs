@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
+  radarAuditItemSyncMismatchDiagnostics,
   radarAuditTenderMismatchDiagnostics,
   radarBackfillReconciliationDiagnostics,
 } from "./backfill_radar_neon_homolog.mjs";
@@ -128,6 +129,30 @@ test("read-only audit summarizes only bounded sample field names and revision co
     neonRevisionNotHigherRows: 1,
     neonUpdatedAtLaterRows: 2,
     neonUpdatedAtNotLaterRows: 0,
+  });
+  assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
+  assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);
+});
+
+test("read-only audit summarizes bounded item-sync fields and timestamps without values", () => {
+  const diagnostics = radarAuditItemSyncMismatchDiagnostics({
+    collection: "item_sync",
+    contentMismatches: 114,
+    mismatchDiagnosticsAvailable: true,
+    mismatchDiagnostics: [
+      { differingFields: ["atualizado_em", "ultima_tentativa_em"], neonUpdatedAtIsLater: true },
+      { differingFields: ["status", "atualizado_em", "unsafe field"], neonUpdatedAtIsLater: false },
+    ],
+    numero_controle_pncp: "identifier",
+    sourceValue: "sensitive data",
+  });
+
+  assert.deepEqual(diagnostics, {
+    sampleSize: 2,
+    totalMismatches: 114,
+    differingFieldNames: ["atualizado_em", "status", "ultima_tentativa_em"],
+    neonUpdatedAtLaterRows: 1,
+    neonUpdatedAtNotLaterRows: 1,
   });
   assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
   assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);

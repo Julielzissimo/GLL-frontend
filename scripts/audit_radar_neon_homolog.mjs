@@ -1,5 +1,6 @@
 import {
   fetchJson,
+  radarAuditItemSyncMismatchDiagnostics,
   radarAuditTenderMismatchDiagnostics,
   readSupabaseConfig,
 } from "./backfill_radar_neon_homolog.mjs";
@@ -68,6 +69,18 @@ for (const check of audit.checks) {
       `tenders diagnóstico (amostra segura): amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
       + `campos=${diagnostics.differingFieldNames.join(",") || "nenhum identificado"}; `
       + `revisão_Neon_mais_alta=${diagnostics.neonRevisionHigherRows}/${diagnostics.sampleSize}; `
+      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
+    );
+  }
+  if (check.collection === "item_sync" && check.contentMismatches > 0) {
+    const diagnostics = radarAuditItemSyncMismatchDiagnostics(check);
+    if (!diagnostics) {
+      process.stdout.write("item_sync diagnóstico (amostra segura): indisponível.\n");
+      continue;
+    }
+    process.stdout.write(
+      `item_sync diagnóstico (amostra segura): amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
+      + `campos=${diagnostics.differingFieldNames.join(",") || "nenhum identificado"}; `
       + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
     );
   }
