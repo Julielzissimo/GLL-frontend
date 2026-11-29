@@ -1,6 +1,6 @@
 import {
   fetchJson,
-  radarBackfillReconciliationDiagnostics,
+  radarAuditTenderMismatchDiagnostics,
   readSupabaseConfig,
 } from "./backfill_radar_neon_homolog.mjs";
 
@@ -59,16 +59,16 @@ for (const check of audit.checks) {
     + `estável=${check.stable}.\n`,
   );
   if (check.collection === "tenders" && check.contentMismatches > 0) {
-    const diagnostics = radarBackfillReconciliationDiagnostics({ status: 409, payload: check });
-    const newerRevision = diagnostics.neonRevisionIsHigher === null
-      ? "desconhecido"
-      : String(diagnostics.neonRevisionIsHigher);
-    const newerUpdatedAt = diagnostics.neonUpdatedAtIsLater === null
-      ? "desconhecido"
-      : String(diagnostics.neonUpdatedAtIsLater);
+    const diagnostics = radarAuditTenderMismatchDiagnostics(check);
+    if (!diagnostics) {
+      process.stdout.write("tenders diagnóstico (amostra segura): indisponível.\n");
+      continue;
+    }
     process.stdout.write(
-      `tenders diagnóstico (amostra segura): campos=${diagnostics.differingFieldNames.join(",") || "indisponíveis"}; `
-      + `revisão_Neon_mais_alta=${newerRevision}; atualizado_em_Neon_mais_recente=${newerUpdatedAt}.\n`,
+      `tenders diagnóstico (amostra segura): amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
+      + `campos=${diagnostics.differingFieldNames.join(",") || "nenhum identificado"}; `
+      + `revisão_Neon_mais_alta=${diagnostics.neonRevisionHigherRows}/${diagnostics.sampleSize}; `
+      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
     );
   }
 }
