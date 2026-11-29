@@ -79,8 +79,44 @@ export async function mountRadarFixture(root, { role = 'Administrador', pending 
     },
     functions: { async invoke(name, { body }) {
       calls.push({ name, body });
-      if (name === 'radar-search') return { data: { results, pagination: { page: body.page, pageSize: 50, totalCount: 100, hasMore: body.page < 2 }, coverage: { status: 'complete' }, metadata: { catalogSource } } };
+      if (name === 'radar-search') {
+        if (body.action === 'item-counts') {
+          return { data: { items: body.ids.map((id) => ({
+            numero_controle_pncp: id,
+            quantidade_itens: pending ? null : itemCount,
+            quantidade_itens_esperada: itemCount,
+            versao_sincronizacao: pending ? null : 'fixture-version',
+            disponibilidade_origem: pending ? 'unknown' : 'items_available',
+          })) } };
+        }
+        if (body.action === 'municipality-names') {
+          return { data: { municipalities: [{ ibge_id: 1, name: 'Município fictício' }] } };
+        }
+        return { data: { results, pagination: { page: body.page, pageSize: 50, totalCount: 100, hasMore: body.page < 2 }, coverage: { status: 'complete' }, metadata: { catalogSource } } };
+      }
       if (name === 'radar-details') {
+        if (body.action === 'favorite-metadata') {
+          return { data: { results: rows.filter((row) => body.ids.includes(row.numero_controle_pncp))
+            .map((row) => ({ ...row, plataforma_nome: 'Portal de Compras Públicas' })) } };
+        }
+        if (body.action === 'preprocessed') {
+          const procurement = rows.find((row) => row.numero_controle_pncp === body.numberControlPncp);
+          if (!procurement) return { data: { status: 'not_found' } };
+          const sync = {
+            numero_controle_pncp: body.numberControlPncp,
+            status: pending ? 'pending' : 'complete',
+            disponibilidade_origem: pending ? 'unknown' : 'items_available',
+            quantidade_itens: pending ? 0 : itemCount,
+            quantidade_itens_esperada: itemCount,
+            versao_sincronizacao: pending ? null : 'fixture-version',
+          };
+          return { data: {
+            status: 'available', procurement, sync,
+            modalityName: 'Pregão - Eletrônico', municipalityName: 'Município fictício',
+            platformName: 'Portal de Compras Públicas',
+            items: pending || body.knownVersion === 'fixture-version' ? null : itemRows,
+          } };
+        }
         if (body.action === 'details') return { data: { ...await preprocessed.load(body.numberControlPncp), catalogSource } };
         if (body.action === 'sync-status') return { data: { ...await preprocessed.loadItemSyncSnapshot(body.numberControlPncp), catalogSource } };
         return documentsFail ? { error: new Error('Falha fictícia de documentos') } : { data: { status: 'available', numberControlPncp: body.numberControlPncp, documents: { status: 'available', documents } } };
