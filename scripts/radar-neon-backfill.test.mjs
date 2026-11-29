@@ -5,6 +5,7 @@ import { radarBackfillReconciliationDiagnostics } from "./backfill_radar_neon_ho
 
 const script = await readFile(new URL("./backfill_radar_neon_homolog.mjs", import.meta.url), "utf8");
 const productionScript = await readFile(new URL("./backfill_radar_neon_production.mjs", import.meta.url), "utf8");
+const auditScript = await readFile(new URL("./audit_radar_neon_homolog.mjs", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../.github/workflows/backfill-neon-homolog.yml", import.meta.url), "utf8");
 
 test("Radar Neon backfill is restricted to homolog and an explicit run marker", () => {
@@ -93,4 +94,13 @@ test("newer-version diagnostics remain unknown when only a subset of mismatches 
 
   assert.equal(diagnostics.neonRevisionIsHigher, null);
   assert.equal(diagnostics.neonUpdatedAtIsLater, null);
+});
+
+test("read-only homolog audit prints bounded tender mismatch diagnostics without identifiers or values", () => {
+  assert.match(auditScript, /radarBackfillReconciliationDiagnostics/u);
+  assert.match(auditScript, /differingFieldNames\.join\(","\)/u);
+  assert.match(auditScript, /neonRevisionIsHigher/u);
+  assert.match(auditScript, /neonUpdatedAtIsLater/u);
+  const diagnosticsOutput = auditScript.split("tenders diagnóstico", 2)[1] ?? "";
+  assert.doesNotMatch(diagnosticsOutput, /numero_controle_pncp|sourceValue|targetValue/u);
 });
