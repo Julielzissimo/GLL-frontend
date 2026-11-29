@@ -2,6 +2,15 @@ name: Backfill Radar para Neon (homologação)
 
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: "Auditoria somente leitura ou backfill com finalização"
+        type: choice
+        required: true
+        default: audit
+        options:
+          - audit
+          - backfill
   # O GitHub só permite workflow_dispatch quando o arquivo existe na branch padrão.
   # O gatilho por push permanece restrito a homolog e exige um marcador explícito.
   push:
@@ -41,7 +50,11 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Auditar leitura e reconciliação sem alterar dados
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'audit'
+        run: node scripts/audit_radar_neon_homolog.mjs
       - name: Validar vínculo da release e executar backfill por cursor
+        if: github.event_name == 'push' || inputs.operation == 'backfill'
         shell: bash
         run: |
           python - <<'PY'

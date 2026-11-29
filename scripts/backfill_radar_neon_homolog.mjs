@@ -94,7 +94,7 @@ function requiredEnvironment(name, environment) {
   return value;
 }
 
-async function readSupabaseConfig(environment) {
+export async function readSupabaseConfig(environment) {
   if (!Object.hasOwn(SUPABASE_PROJECTS, environment)) throw new Error("Ambiente de backfill inválido.");
   const source = await readFile(SUPABASE_CONFIG_PATH, "utf8");
   const block = source.match(new RegExp(`${environment}:\\s*\\{([\\s\\S]*?)\\n\\s{2}\\},`, "u"))?.[1];
@@ -109,7 +109,7 @@ async function readSupabaseConfig(environment) {
   return { supabaseUrl, publishableKey };
 }
 
-async function fetchJson(url, options, label) {
+export async function fetchJson(url, options, label) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
