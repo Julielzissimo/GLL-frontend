@@ -3406,7 +3406,8 @@
       ],
       "frontend_commits": [
         "b71fc4c5badf841b48805a8d47fa42555f07f506",
-        "9f0838b67e2e9fc56880e742605fa59acd806f6b"
+        "9f0838b67e2e9fc56880e742605fa59acd806f6b",
+        "bfa5c93d07b5f6ce989d04c98c6eaaa08e325c0f"
       ],
       "migrations": [
         "supabase/migrations/20261127211926_radar_neon_semantic_reconciliation.sql",
