@@ -98,6 +98,27 @@ export function radarAuditTenderMismatchDiagnostics(check) {
   };
 }
 
+export function radarAuditItemSyncMismatchDiagnostics(check) {
+  if (check?.collection !== "item_sync" || check.mismatchDiagnosticsAvailable !== true
+    || !Array.isArray(check.mismatchDiagnostics)) return null;
+  const sample = check.mismatchDiagnostics.slice(0, 5);
+  if (!sample.length) return null;
+  const differingFieldNames = [...new Set(sample.flatMap((diagnostic) =>
+    Array.isArray(diagnostic?.differingFields)
+      ? diagnostic.differingFields.filter((field) => typeof field === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(field))
+      : []
+  ))].sort();
+  return {
+    sampleSize: sample.length,
+    totalMismatches: Number.isSafeInteger(check.contentMismatches) && check.contentMismatches >= 0
+      ? check.contentMismatches
+      : null,
+    differingFieldNames,
+    neonUpdatedAtLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === true).length,
+    neonUpdatedAtNotLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === false).length,
+  };
+}
+
 export function isRadarBackfillFinalized(result) {
   if (result?.ready !== true
     || result?.reconciliation !== "source_content_matches_and_target_watermarks_are_monotonic"
