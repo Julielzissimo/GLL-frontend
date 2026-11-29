@@ -3401,10 +3401,12 @@
       "backend_commits": [
         "979cb8120e34468c93991beeba5b399df104ee84",
         "50b4dc5e1dbca0904ab2397936f3d16a7b499e0e",
-        "2b27b12666c5a24c939ce53a7029df0ba24e5c5a"
+        "2b27b12666c5a24c939ce53a7029df0ba24e5c5a",
+        "e61ef309aa198e225cb940dda0d5679ce048d2bb"
       ],
       "frontend_commits": [
-        "b71fc4c5badf841b48805a8d47fa42555f07f506"
+        "b71fc4c5badf841b48805a8d47fa42555f07f506",
+        "dcf02bb1ea04c09fd8f9950d502fa3f9cbceec00"
       ],
       "migrations": [
         "supabase/migrations/20261127211926_radar_neon_semantic_reconciliation.sql",
