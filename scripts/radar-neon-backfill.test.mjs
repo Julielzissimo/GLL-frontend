@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { radarBackfillReconciliationDiagnostics } from "./backfill_radar_neon_homolog.mjs";
+import {
+  radarAuditTenderMismatchDiagnostics,
+  radarBackfillReconciliationDiagnostics,
+} from "./backfill_radar_neon_homolog.mjs";
 
 const script = await readFile(new URL("./backfill_radar_neon_homolog.mjs", import.meta.url), "utf8");
 const productionScript = await readFile(new URL("./backfill_radar_neon_production.mjs", import.meta.url), "utf8");
@@ -93,4 +96,38 @@ test("newer-version diagnostics remain unknown when only a subset of mismatches 
 
   assert.equal(diagnostics.neonRevisionIsHigher, null);
   assert.equal(diagnostics.neonUpdatedAtIsLater, null);
+});
+
+test("read-only audit diagnostics expose only bounded tender field names and sample counts", () => {
+  const diagnostics = radarAuditTenderMismatchDiagnostics({
+    collection: "tenders",
+    contentMismatches: 1010,
+    mismatchDiagnosticsAvailable: true,
+    mismatchDiagnostics: [
+      {
+        differingFields: ["atualizado_em", "numero_compra", "unsafe field"],
+        neonRevisionIsHigher: true,
+        neonUpdatedAtIsLater: true,
+      },
+      {
+        differingFields: ["numero_compra", "radar_engine_revision"],
+        neonRevisionIsHigher: false,
+        neonUpdatedAtIsLater: true,
+      },
+    ],
+    sourceValue: "sensitive source data",
+    numero_controle_pncp: "identifier",
+  });
+
+  assert.deepEqual(diagnostics, {
+    sampleSize: 2,
+    totalMismatches: 1010,
+    differingFieldNames: ["atualizado_em", "numero_compra", "radar_engine_revision"],
+    neonRevisionHigherRows: 1,
+    neonRevisionNotHigherRows: 1,
+    neonUpdatedAtLaterRows: 2,
+    neonUpdatedAtNotLaterRows: 0,
+  });
+  assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);
+  assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
 });

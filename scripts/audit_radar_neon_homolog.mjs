@@ -1,4 +1,8 @@
-import { fetchJson, readSupabaseConfig } from "./backfill_radar_neon_homolog.mjs";
+import {
+  fetchJson,
+  radarAuditTenderMismatchDiagnostics,
+  readSupabaseConfig,
+} from "./backfill_radar_neon_homolog.mjs";
 
 const { supabaseUrl, publishableKey } = await readSupabaseConfig("homolog");
 const email = process.env.GLL_E2E_EMAIL?.trim();
@@ -54,5 +58,18 @@ for (const check of audit.checks) {
     + `divergentes=${check.contentMismatches}; watermarks_regredidos=${check.watermarkRegressions}; `
     + `estável=${check.stable}.\n`,
   );
+  if (check.collection === "tenders" && check.contentMismatches > 0) {
+    const diagnostics = radarAuditTenderMismatchDiagnostics(check);
+    if (!diagnostics) {
+      process.stdout.write("Diagnóstico amostral de tenders: indisponível.\n");
+      continue;
+    }
+    process.stdout.write(
+      `Diagnóstico amostral de tenders: amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
+      + `campos=${diagnostics.differingFieldNames.length ? diagnostics.differingFieldNames.join(",") : "nenhum identificado"}; `
+      + `revisão_Neon_maior=${diagnostics.neonRevisionHigherRows}/${diagnostics.sampleSize}; `
+      + `atualização_Neon_posterior=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
+    );
+  }
 }
 if (audit.reconciled !== true) process.exitCode = 2;
