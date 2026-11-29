@@ -1,4 +1,8 @@
-import { fetchJson, readSupabaseConfig } from "./backfill_radar_neon_homolog.mjs";
+import {
+  fetchJson,
+  radarBackfillReconciliationDiagnostics,
+  readSupabaseConfig,
+} from "./backfill_radar_neon_homolog.mjs";
 
 const { supabaseUrl, publishableKey } = await readSupabaseConfig("homolog");
 const email = process.env.GLL_E2E_EMAIL?.trim();
@@ -54,5 +58,18 @@ for (const check of audit.checks) {
     + `divergentes=${check.contentMismatches}; watermarks_regredidos=${check.watermarkRegressions}; `
     + `estável=${check.stable}.\n`,
   );
+  if (check.collection === "tenders" && check.contentMismatches > 0) {
+    const diagnostics = radarBackfillReconciliationDiagnostics({ status: 409, payload: check });
+    const newerRevision = diagnostics.neonRevisionIsHigher === null
+      ? "desconhecido"
+      : String(diagnostics.neonRevisionIsHigher);
+    const newerUpdatedAt = diagnostics.neonUpdatedAtIsLater === null
+      ? "desconhecido"
+      : String(diagnostics.neonUpdatedAtIsLater);
+    process.stdout.write(
+      `tenders diagnóstico (amostra segura): campos=${diagnostics.differingFieldNames.join(",") || "indisponíveis"}; `
+      + `revisão_Neon_mais_alta=${newerRevision}; atualizado_em_Neon_mais_recente=${newerUpdatedAt}.\n`,
+    );
+  }
 }
 if (audit.reconciled !== true) process.exitCode = 2;
