@@ -1,4 +1,5 @@
 import {
+  auditRadarNeonCollections,
   fetchJson,
   radarAuditItemSyncMismatchDiagnostics,
   radarAuditTenderMismatchDiagnostics,
@@ -18,14 +19,9 @@ const session = await fetchJson(
 if (typeof session?.access_token !== "string" || !session.access_token) {
   throw new Error("A autenticação não retornou uma sessão válida.");
 }
-const audit = await fetchJson(
-  `${supabaseUrl}/functions/v1/radar-neon-backfill`,
-  {
-    method: "POST",
-    headers: { ...headers, authorization: `Bearer ${session.access_token}` },
-    body: JSON.stringify({ audit: true }),
-  },
-  "Auditoria de leitura do Radar",
+const audit = await auditRadarNeonCollections(
+  supabaseUrl,
+  { ...headers, authorization: `Bearer ${session.access_token}` },
 );
 if (!["supabase", "neon"].includes(audit?.readSource) || !Array.isArray(audit?.checks)) {
   throw new Error("A auditoria retornou um resultado inválido.");

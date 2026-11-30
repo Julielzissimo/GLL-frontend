@@ -3404,13 +3404,15 @@
         "2b27b12666c5a24c939ce53a7029df0ba24e5c5a",
         "31c0e8d2fa1bbd7cbe979551acf01ecf07f0676d",
         "e7a5fce879edc39ade75bf3da5b42447afb7cbdd",
-        "e37b29d6641f8f65646267619d053e832c9bc591"
+        "e37b29d6641f8f65646267619d053e832c9bc591",
+        "2d28d53cfcffd3b30d274da9e1da01c19680492a"
       ],
       "frontend_commits": [
         "b71fc4c5badf841b48805a8d47fa42555f07f506",
         "9f0838b67e2e9fc56880e742605fa59acd806f6b",
         "bfa5c93d07b5f6ce989d04c98c6eaaa08e325c0f",
-        "61264b95bfa07fbf4d9c137233aca21538e8a7e7"
+        "61264b95bfa07fbf4d9c137233aca21538e8a7e7",
+        "1eb43c6fc731bfe7af4831ac95272f02d3725fc7"
       ],
       "migrations": [
         "supabase/migrations/20261127211926_radar_neon_semantic_reconciliation.sql",

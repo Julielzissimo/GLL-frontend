@@ -211,6 +211,169 @@ async function verifyCollection(collection, supabaseUrl, functionHeaders) {
   return result;
 }
 
+function isNonnegativeSafeInteger(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function hasNoRadarReconciliationDivergence(check) {
+  return check?.stable === true
+    && isNonnegativeSafeInteger(check.sourceCount)
+    && isNonnegativeSafeInteger(check.neonCount)
+    && check.neonCount >= check.sourceCount
+    && check.checkedRows === check.sourceCount
+    && check.missingRows === 0
+    && check.contentMismatches === 0
+    && check.watermarkRegressions === 0;
+}
+
+async function scanRadarReconciliationPass(collection, request, runId, passNumber) {
+  let cursor = null;
+  let checkedRows = 0;
+  let missingRows = 0;
+  let contentMismatches = 0;
+  let watermarkRegressions = 0;
+  let mismatchDiagnosticsAvailable = true;
+  const mismatchDiagnostics = [];
+  const pageDigests = [];
+  const proofs = [];
+
+  for (let pageNumber = 1; pageNumber <= MAX_PAGES_PER_COLLECTION; pageNumber += 1) {
+    const page = await request(
+      { collection, reconciliationPage: true, cursor, runId, passNumber },
+      `Reconciliação ${collection}, página ${pageNumber}`,
+    );
+    if (page?.collection !== collection
+      || !isNonnegativeSafeInteger(page.checkedRows)
+      || page.checkedRows > 1000
+      || !isNonnegativeSafeInteger(page.missingRows)
+      || !isNonnegativeSafeInteger(page.contentMismatches)
+      || !isNonnegativeSafeInteger(page.watermarkRegressions)
+      || typeof page.done !== "boolean"
+      || typeof page.pageDigest !== "string"
+      || !/^[a-f0-9]{64}$/iu.test(page.pageDigest)
+      || page.proof?.payload?.runId !== runId
+      || page.proof?.payload?.passNumber !== passNumber
+      || page.proof?.payload?.collection !== collection
+      || typeof page.proof?.signature !== "string"
+      || !/^[a-f0-9]{64}$/iu.test(page.proof.signature)) {
+      throw new Error(`A reconciliação de ${collection} retornou uma página inválida.`);
+    }
+
+    checkedRows += page.checkedRows;
+    missingRows += page.missingRows;
+    contentMismatches += page.contentMismatches;
+    watermarkRegressions += page.watermarkRegressions;
+    if (page.checkedRows > 0) pageDigests.push(page.pageDigest);
+    proofs.push(page.proof);
+    if (page.contentMismatches > 0 && (collection === "tenders" || collection === "item_sync")) {
+      if (page.mismatchDiagnosticsAvailable !== true || !Array.isArray(page.mismatchDiagnostics)) {
+        mismatchDiagnosticsAvailable = false;
+      } else {
+        mismatchDiagnostics.push(...page.mismatchDiagnostics.slice(0, Math.max(0, 5 - mismatchDiagnostics.length)));
+      }
+    }
+
+    if (page.done) break;
+    if (!page.nextCursor || JSON.stringify(page.nextCursor) === JSON.stringify(cursor)) {
+      throw new Error(`O cursor da reconciliação de ${collection} não avançou.`);
+    }
+    cursor = page.nextCursor;
+    if (pageNumber === MAX_PAGES_PER_COLLECTION) {
+      throw new Error(`Limite de páginas atingido na reconciliação de ${collection}.`);
+    }
+  }
+
+  return {
+    checkedRows,
+    missingRows,
+    contentMismatches,
+    watermarkRegressions,
+    pageDigests,
+    proofs,
+    mismatchDiagnosticsAvailable: mismatchDiagnosticsAvailable && mismatchDiagnostics.length > 0,
+    mismatchDiagnostics,
+  };
+}
+
+export async function reconcileRadarCollection(collection, request, runId = crypto.randomUUID()) {
+  if (!COLLECTIONS.includes(collection) || typeof request !== "function"
+    || typeof runId !== "string" || !/^[0-9a-f-]{36}$/iu.test(runId)) {
+    throw new Error("Coleção ou cliente de reconciliação inválido.");
+  }
+
+  const before = await request({ collection, verify: true }, `Contagem inicial ${collection}`);
+  if (!isNonnegativeSafeInteger(before?.sourceCount)
+    || !isNonnegativeSafeInteger(before?.neonCount)
+    || typeof before?.neonCountAtLeastSourceCount !== "boolean") {
+    throw new Error(`A contagem inicial de ${collection} é inválida.`);
+  }
+  if (!before.neonCountAtLeastSourceCount) {
+    return {
+      ...before,
+      checkedRows: 0,
+      missingRows: before.sourceCount,
+      contentMismatches: 0,
+      watermarkRegressions: 0,
+      mismatchDiagnosticsAvailable: false,
+      mismatchDiagnostics: [],
+      stable: false,
+    };
+  }
+
+  const firstPass = await scanRadarReconciliationPass(collection, request, runId, 1);
+  const firstPassClean = firstPass.checkedRows === before.sourceCount
+    && firstPass.missingRows === 0
+    && firstPass.contentMismatches === 0
+    && firstPass.watermarkRegressions === 0;
+  if (!firstPassClean) {
+    const after = await request({ collection, verify: true }, `Contagem final ${collection}`);
+    return {
+      ...after,
+      ...firstPass,
+      mismatchDiagnosticsAvailable: firstPass.mismatchDiagnosticsAvailable,
+      stable: false,
+    };
+  }
+
+  const secondPass = await scanRadarReconciliationPass(collection, request, runId, 2);
+  const after = await request({ collection, verify: true }, `Contagem final ${collection}`);
+  const stable = after?.sourceCount === before.sourceCount
+    && after?.neonCountAtLeastSourceCount === true
+    && secondPass.checkedRows === before.sourceCount
+    && secondPass.missingRows === 0
+    && secondPass.contentMismatches === 0
+    && secondPass.watermarkRegressions === 0
+    && JSON.stringify(firstPass.pageDigests) === JSON.stringify(secondPass.pageDigests);
+  return {
+    ...after,
+    ...secondPass,
+    reconciliationProofs: [...firstPass.proofs, ...secondPass.proofs],
+    stable,
+  };
+}
+
+export async function reconcileRadarCollections(request, runId = crypto.randomUUID()) {
+  return Promise.all(COLLECTIONS.map((collection) => reconcileRadarCollection(collection, request, runId)));
+}
+
+export async function auditRadarNeonCollections(supabaseUrl, functionHeaders) {
+  const request = (body, label) => fetchJson(
+    `${supabaseUrl}/functions/v1/${FUNCTION_NAME}`,
+    { method: "POST", headers: functionHeaders, body: JSON.stringify(body) },
+    label,
+  );
+  const [ingestion, checks] = await Promise.all([
+    request({ ingestionDiagnostics: true }, "Recibos de publicação do Radar Engine"),
+    reconcileRadarCollections(request),
+  ]);
+  return {
+    readSource: ingestion?.readSource,
+    engineIngestion: ingestion?.engineIngestion,
+    reconciled: ingestion?.readSource === "supabase" && checks.every(hasNoRadarReconciliationDivergence),
+    checks,
+  };
+}
+
 export async function runRadarNeonBackfill(environment) {
   const { supabaseUrl, publishableKey } = await readSupabaseConfig(environment);
   const headers = { apikey: publishableKey, "content-type": "application/json" };
@@ -232,6 +395,12 @@ export async function runRadarNeonBackfill(environment) {
   } else {
     throw new Error("Ambiente de backfill inválido.");
   }
+
+  const requestFunction = (body, label) => fetchJson(
+    `${supabaseUrl}/functions/v1/${FUNCTION_NAME}`,
+    { method: "POST", headers: functionHeaders, body: JSON.stringify(body) },
+    label,
+  );
 
   for (const collection of COLLECTIONS) await syncCollection(collection, supabaseUrl, functionHeaders);
 
@@ -256,6 +425,50 @@ export async function runRadarNeonBackfill(environment) {
         throw new Error(`A contagem do Neon continua incompleta em: ${pendingCollections.join(", ")}.`);
       }
       continue;
+    }
+
+    if (environment === "homolog") {
+      const ingestion = await requestFunction(
+        { ingestionDiagnostics: true },
+        "Conferência da origem de leitura e recibos do Engine",
+      );
+      if (ingestion?.readSource !== "supabase") {
+        throw new Error("A origem de leitura da homologação não é Supabase; readiness não foi alterada.");
+      }
+
+      const reconciliationRunId = crypto.randomUUID();
+      const reconciledCollections = await reconcileRadarCollections(requestFunction, reconciliationRunId);
+      pendingCollections = reconciledCollections
+        .filter((check) => !hasNoRadarReconciliationDivergence(check))
+        .map((check) => check.collection);
+      for (const check of reconciledCollections) {
+        process.stdout.write(
+          `Reconciliação ${check.collection}: Supabase=${check.sourceCount}; Neon=${check.neonCount}; `
+          + `verificadas=${check.checkedRows}; ausentes=${check.missingRows}; `
+          + `divergências=${check.contentMismatches}; watermarks_regredidos=${check.watermarkRegressions}; `
+          + `estável=${check.stable}.\n`,
+        );
+      }
+      if (pendingCollections.length) {
+        if (round === MAX_FINALIZATION_RECONCILIATION_ROUNDS) {
+          throw new Error(`A reconciliação continua pendente em: ${pendingCollections.join(", ")}.`);
+        }
+        continue;
+      }
+
+      const finalized = await requestFunction({
+        markReady: true,
+        runId: reconciliationRunId,
+        reconciliationProofs: reconciledCollections.flatMap((check) => check.reconciliationProofs ?? []),
+      }, "Marcação de readiness do Neon após reconciliação estável");
+      if (!isRadarBackfillFinalized(finalized) || finalized.readSource !== "supabase") {
+        throw new Error("O Neon não confirmou readiness; a origem de leitura continua no Supabase.");
+      }
+      process.stdout.write(
+        `Backfill conferido; readiness do Neon confirmada em homologação. `
+        + `Origem de leitura: ${finalized.readSource}.\n`,
+      );
+      return;
     }
 
     let finalized;
