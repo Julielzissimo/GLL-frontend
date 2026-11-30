@@ -62,5 +62,6 @@ jobs:
           manifest=json.load(open('.release/manifest.json', encoding='utf-8'))
           assert manifest.get('target_branch') == 'homolog', 'manifesto fora de homolog'
           assert any(item.get('id') == 'ISSUE-556' for item in manifest.get('items', [])), 'ISSUE-556 não está no manifesto'
+          assert any(item.get('id') == 'ISSUE-601' for item in manifest.get('items', [])), 'ISSUE-601 não está no manifesto'
           PY
           node scripts/backfill_radar_neon_homolog.mjs
