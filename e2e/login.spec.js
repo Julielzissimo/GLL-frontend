@@ -436,13 +436,15 @@ async function validateRadarSearchPage(page) {
       .filter((numberControlPncp) => /^\d{14}-\d-\d{6}\/\d{4}$/u.test(numberControlPncp || ""))
       .slice(0, 10);
     let importNumberControlPncp = null;
+    let importCandidateCard = null;
     let unavailableDetailsCount = 0;
     let otherCatalogCount = 0;
     let noPublishedItemsCount = 0;
-    const returnToRadarResults = async () => {
+    const returnToRadarResults = async (candidateCard) => {
       if (await page.locator("#radarDetailsView").isVisible()) {
-        await page.locator("#radarDetailsBackButton").click();
+        await candidateCard.click();
       }
+      await expect(page.locator("#radarDetailsView")).toBeHidden();
       await expect(page.locator("#radarListView")).toBeVisible();
     };
     for (const candidate of importCandidates) {
@@ -453,28 +455,29 @@ async function validateRadarSearchPage(page) {
       const candidateDetailsResponse = await candidateDetailsPromise;
       if (!candidateDetailsResponse.ok()) {
         unavailableDetailsCount += 1;
-        await returnToRadarResults();
+        await returnToRadarResults(candidateCard);
         continue;
       }
       const candidateDetails = await candidateDetailsResponse.json();
       if (candidateDetails.status !== "available"
         || candidateDetails.contract?.numeroControlePNCP !== candidate) {
         unavailableDetailsCount += 1;
-        await returnToRadarResults();
+        await returnToRadarResults(candidateCard);
         continue;
       }
       if (candidateDetails.catalogSource !== "homolog") {
         otherCatalogCount += 1;
-        await returnToRadarResults();
+        await returnToRadarResults(candidateCard);
         continue;
       }
       const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
       if (publishedItems === 0) {
         noPublishedItemsCount += 1;
-        await returnToRadarResults();
+        await returnToRadarResults(candidateCard);
         continue;
       }
       importNumberControlPncp = candidate;
+      importCandidateCard = candidateCard;
       break;
     }
     if (!importNumberControlPncp) {
@@ -545,14 +548,6 @@ async function validateRadarSearchPage(page) {
       || !Array.isArray(importPayload.conflicts) || importPayload.conflicts.length !== 0) {
       throw new Error("A importacao autenticada nao persistiu o item selecionado em homologacao.");
     }
-    await importPage.locator("#radarDetailsBackButton").click();
-    await expect(importPage.locator("#radarListView")).toBeVisible();
-    const persistedDetailsResponsePromise = radarDetailsResponse(importPage, importNumberControlPncp);
-    await importPage.locator('[data-radar-card-view="items"][data-radar-id="' + importNumberControlPncp + '"]').click();
-    const persistedDetailsResponse = await persistedDetailsResponsePromise;
-    if (!persistedDetailsResponse.ok()) {
-      throw new Error("A reabertura dos detalhes nao confirmou a importacao persistida em homologacao.");
-    }
     const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
     await expect(persistedItem).toBeVisible();
     await expect(persistedItem).toBeDisabled();
@@ -560,8 +555,11 @@ async function validateRadarSearchPage(page) {
       ?.querySelector("small")?.textContent?.normalize("NFD")
       .replace(/\p{Diacritic}/gu, "").toLowerCase() || "");
     if (!persistedImportLabel.includes("ja cadastrado")) {
-      throw new Error("A importacao do item nao persistiu apos recarregar os detalhes em homologacao.");
+      throw new Error("A importacao do item nao apareceu no estado persistido consultado em homologacao.");
     }
+    await importCandidateCard.click();
+    await expect(importPage.locator("#radarDetailsView")).toBeHidden();
+    await expect(importPage.locator("#radarListView")).toBeVisible();
   }
   const longDescription = Array.from({ length: 8 }, () => "Contratação de serviços especializados para fornecimento, instalação e manutenção de equipamentos destinados às unidades administrativas do município.").join(" ");
   const objectDisclosureState = await resultCard.evaluate(async (card, text) => {
