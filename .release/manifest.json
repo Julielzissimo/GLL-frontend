@@ -2757,6 +2757,14 @@
         "neon/migrations/20261127_013_radar_semantic_reconciliation.sql",
         "supabase/migrations/20261127211926_radar_neon_semantic_reconciliation.sql"
       ]
+    },
+    {
+      "id": "ISSUE-635",
+      "backend_commits": [
+        "76a5cc54a1398fd540d5ee939c44e66cbfe1cc01"
+      ],
+      "frontend_commits": [],
+      "migrations": []
     }
   ]
 }
