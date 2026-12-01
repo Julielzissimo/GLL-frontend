@@ -58,26 +58,34 @@ for (const check of audit.checks) {
   if (check.collection === "tenders" && check.contentMismatches > 0) {
     const diagnostics = radarAuditTenderMismatchDiagnostics(check);
     if (!diagnostics) {
-      process.stdout.write("tenders diagnóstico (amostra segura): indisponível.\n");
+      process.stdout.write("tenders diagnóstico completo: indisponível.\n");
       continue;
     }
+    const fieldCounts = Object.entries(diagnostics.differingFieldCounts)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([field, rows]) => `${field}:${rows}`)
+      .join(",");
     process.stdout.write(
-      `tenders diagnóstico (amostra segura): amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
-      + `campos=${diagnostics.differingFieldNames.join(",") || "nenhum identificado"}; `
-      + `revisão_Neon_mais_alta=${diagnostics.neonRevisionHigherRows}/${diagnostics.sampleSize}; `
-      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
+      `tenders diagnóstico (todas as divergências): diagnosticados=${diagnostics.diagnosedRows}/${diagnostics.totalMismatches}; `
+      + `campos_contagem=${fieldCounts || "nenhum identificado"}; `
+      + `revisão_Neon_mais_alta=${diagnostics.neonRevisionHigherRows}/${diagnostics.diagnosedRows}; `
+      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.diagnosedRows}.\n`,
     );
   }
   if (check.collection === "item_sync" && check.contentMismatches > 0) {
     const diagnostics = radarAuditItemSyncMismatchDiagnostics(check);
     if (!diagnostics) {
-      process.stdout.write("item_sync diagnóstico (amostra segura): indisponível.\n");
+      process.stdout.write("item_sync diagnóstico completo: indisponível.\n");
       continue;
     }
+    const fieldCounts = Object.entries(diagnostics.differingFieldCounts)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([field, rows]) => `${field}:${rows}`)
+      .join(",");
     process.stdout.write(
-      `item_sync diagnóstico (amostra segura): amostras=${diagnostics.sampleSize}/${diagnostics.totalMismatches ?? "desconhecido"}; `
-      + `campos=${diagnostics.differingFieldNames.join(",") || "nenhum identificado"}; `
-      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.sampleSize}.\n`,
+      `item_sync diagnóstico (todas as divergências): diagnosticados=${diagnostics.diagnosedRows}/${diagnostics.totalMismatches}; `
+      + `campos_contagem=${fieldCounts || "nenhum identificado"}; `
+      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.diagnosedRows}.\n`,
     );
   }
 }
