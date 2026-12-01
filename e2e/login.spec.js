@@ -424,22 +424,32 @@ async function validateRadarSearchPage(page) {
     const importDetailsResponsePromise = radarDetailsResponse(importPage, importNumberControlPncp);
     await importPage.goto(importUrl.href);
     const importDetailsResponse = await importDetailsResponsePromise;
-    if (importDetailsResponse.status() >= 500) {
+    if (!importDetailsResponse.ok()) {
       throw new Error("A leitura dos detalhes reservados para o smoke de importacao falhou.");
     }
 
-    const itemChoice = await importPage.locator("#radarDetailsContent [data-radar-select-item]").evaluateAll((inputs) => {
-      const imported = inputs.find((input) => input.parentElement?.parentElement
-        ?.querySelector("small")?.textContent?.includes("Ja cadastrado"));
+    const configuredItemNumber = process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim();
+    const itemChoice = await importPage.locator("#radarDetailsContent [data-radar-select-item]").evaluateAll((inputs, requestedNumber) => {
+      const isImported = (input) => input.parentElement?.parentElement
+        ?.querySelector("small")?.textContent?.normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "").includes("ja cadastrado") === true;
+      const configured = requestedNumber
+        ? inputs.find((input) => input.getAttribute("data-radar-select-item") === requestedNumber)
+        : null;
+      const imported = inputs.find(isImported);
       const available = inputs.find((input) => !input.disabled);
-      const selected = imported || available;
+      const selected = configured || imported || available;
       return selected ? {
         number: selected.getAttribute("data-radar-select-item"),
-        alreadyImported: Boolean(imported),
+        alreadyImported: isImported(selected),
+        configuredFound: Boolean(configured),
       } : null;
-    }).catch(() => null);
-    const itemNumber = itemChoice?.number || process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim() || "1";
-    if (!/^\d+$/u.test(itemNumber)) throw new Error("O item do smoke de importacao nao e valido.");
+    }, configuredItemNumber);
+    if (!itemChoice || !/^\d+$/u.test(itemChoice.number)
+      || (configuredItemNumber && !itemChoice.configuredFound)) {
+      throw new Error("A fixture do smoke de importacao nao contem o item esperado.");
+    }
+    const itemNumber = itemChoice.number;
 
     let importResponse;
     if (itemChoice && !itemChoice.alreadyImported) {
