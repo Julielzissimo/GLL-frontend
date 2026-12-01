@@ -432,37 +432,39 @@ async function validateRadarSearchPage(page) {
       .map((result) => result.numberControlPncp)
       .filter((numberControlPncp) => /^\d{14}-\d-\d{6}\/\d{4}$/u.test(numberControlPncp || ""))
       .slice(0, 10);
-    let importPage = null;
     let importNumberControlPncp = null;
     for (const candidate of importCandidates) {
-      const candidatePage = await context.newPage();
-      const importUrl = new URL(page.url());
-      importUrl.searchParams.set("radarDetail", candidate);
-      const importDetailsResponsePromise = radarDetailsResponse(candidatePage, candidate);
-      await candidatePage.goto(importUrl.href);
-      const importDetailsResponse = await importDetailsResponsePromise;
-      if (!importDetailsResponse.ok()) {
-        await candidatePage.close();
+      const candidateCard = page.locator('[data-radar-card-view="items"][data-radar-id="' + candidate + '"]');
+      if (await candidateCard.count() === 0) continue;
+      const candidateDetailsPromise = radarDetailsResponse(page, candidate);
+      await candidateCard.click();
+      const candidateDetailsResponse = await candidateDetailsPromise;
+      if (!candidateDetailsResponse.ok()) {
+        await page.locator("#radarDetailsBackButton").click();
+        await expect(page.locator("#radarListView")).toBeVisible();
         continue;
       }
-      const importDetails = await importDetailsResponse.json();
-      if (importDetails.status !== "available" || importDetails.catalogSource !== "homolog") {
-        await candidatePage.close();
+      const candidateDetails = await candidateDetailsResponse.json();
+      if (candidateDetails.status !== "available"
+        || candidateDetails.contract?.numeroControlePNCP !== candidate
+        || candidateDetails.catalogSource !== "homolog") {
+        await page.locator("#radarDetailsBackButton").click();
+        await expect(page.locator("#radarListView")).toBeVisible();
         continue;
       }
-      const publishedItems = await candidatePage.locator("#radarDetailsContent [data-radar-select-item]").count();
+      const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
       if (publishedItems === 0) {
-        await candidatePage.close();
+        await page.locator("#radarDetailsBackButton").click();
+        await expect(page.locator("#radarListView")).toBeVisible();
         continue;
       }
-      importPage = candidatePage;
       importNumberControlPncp = candidate;
       break;
     }
-    if (!importPage || !importNumberControlPncp) {
+    if (!importNumberControlPncp) {
       throw new Error("Nenhum edital de homologacao com itens publicados foi encontrado para o smoke de importacao.");
     }
-
+    const importPage = page;
     const configuredItemNumber = process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim();
     const itemChoice = await importPage.locator("#radarDetailsContent [data-radar-select-item]").evaluateAll((inputs, requestedNumber) => {
       const isImported = (input) => input.parentElement?.parentElement
@@ -527,7 +529,14 @@ async function validateRadarSearchPage(page) {
       || !Array.isArray(importPayload.conflicts) || importPayload.conflicts.length !== 0) {
       throw new Error("A importacao autenticada nao persistiu o item selecionado em homologacao.");
     }
-    await importPage.reload();
+    await importPage.locator("#radarDetailsBackButton").click();
+    await expect(importPage.locator("#radarListView")).toBeVisible();
+    const persistedDetailsResponsePromise = radarDetailsResponse(importPage, importNumberControlPncp);
+    await importPage.locator('[data-radar-card-view="items"][data-radar-id="' + importNumberControlPncp + '"]').click();
+    const persistedDetailsResponse = await persistedDetailsResponsePromise;
+    if (!persistedDetailsResponse.ok()) {
+      throw new Error("A reabertura dos detalhes nao confirmou a importacao persistida em homologacao.");
+    }
     const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
     await expect(persistedItem).toBeVisible();
     await expect(persistedItem).toBeDisabled();
@@ -537,7 +546,6 @@ async function validateRadarSearchPage(page) {
     if (!persistedImportLabel.includes("ja cadastrado")) {
       throw new Error("A importacao do item nao persistiu apos recarregar os detalhes em homologacao.");
     }
-    await importPage.close();
   }
   const longDescription = Array.from({ length: 8 }, () => "Contratação de serviços especializados para fornecimento, instalação e manutenção de equipamentos destinados às unidades administrativas do município.").join(" ");
   const objectDisclosureState = await resultCard.evaluate(async (card, text) => {
