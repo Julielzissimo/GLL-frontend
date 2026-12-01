@@ -43,17 +43,34 @@ export function radarBackfillReconciliationDiagnostics(error) {
   if (error?.status !== 409 || !COLLECTIONS.includes(error.payload?.collection)) return null;
   const payload = error.payload;
   const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
-  const differingFieldNames = [...new Set((Array.isArray(payload.mismatchDiagnostics)
-    ? payload.mismatchDiagnostics
-    : []).flatMap((diagnostic) => Array.isArray(diagnostic?.differingFields)
-    ? diagnostic.differingFields.filter((field) => typeof field === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(field))
-    : []))].sort();
-  const mismatchDiagnostics = Array.isArray(payload.mismatchDiagnostics) ? payload.mismatchDiagnostics : [];
   const contentMismatches = count(payload.contentMismatches);
+  const rawSummary = payload.mismatchFieldSummary;
+  const diagnosedRows = count(rawSummary?.diagnosedRows);
+  const differingFieldCounts = {};
+  let fieldCountsValid = rawSummary?.differingFieldCounts
+    && typeof rawSummary.differingFieldCounts === "object"
+    && !Array.isArray(rawSummary.differingFieldCounts);
+  if (fieldCountsValid) {
+    for (const [field, rows] of Object.entries(rawSummary.differingFieldCounts)) {
+      const safeCount = count(rows);
+      if (!/^[a-z][a-z0-9_]{0,63}$/u.test(field) || safeCount === null
+        || diagnosedRows === null || safeCount > diagnosedRows) {
+        fieldCountsValid = false;
+      } else {
+        differingFieldCounts[field] = safeCount;
+      }
+    }
+  }
+  const neonRevisionHigherRows = count(rawSummary?.neonRevisionHigherRows);
+  const neonUpdatedAtLaterRows = count(rawSummary?.neonUpdatedAtLaterRows);
   const mismatchDiagnosticsComplete = payload.mismatchDiagnosticsAvailable === true
     && contentMismatches !== null
     && contentMismatches > 0
-    && mismatchDiagnostics.length === contentMismatches;
+    && diagnosedRows === contentMismatches
+    && fieldCountsValid
+    && (payload.collection !== "tenders"
+      || (neonRevisionHigherRows !== null && neonRevisionHigherRows <= diagnosedRows))
+    && neonUpdatedAtLaterRows !== null && neonUpdatedAtLaterRows <= diagnosedRows;
   return {
     collection: payload.collection,
     sourceCount: count(payload.sourceCount),
@@ -61,13 +78,17 @@ export function radarBackfillReconciliationDiagnostics(error) {
     checkedRows: count(payload.checkedRows),
     missingRows: count(payload.missingRows),
     contentMismatches,
-    mismatchDiagnosticsAvailable: payload.mismatchDiagnosticsAvailable === true,
-    differingFieldNames,
-    neonRevisionIsHigher: mismatchDiagnosticsComplete
-      ? mismatchDiagnostics.every((diagnostic) => diagnostic?.neonRevisionIsHigher === true)
+    mismatchDiagnosticsAvailable: mismatchDiagnosticsComplete,
+    diagnosedMismatchRows: mismatchDiagnosticsComplete ? diagnosedRows : null,
+    differingFieldCounts: mismatchDiagnosticsComplete ? differingFieldCounts : {},
+    differingFieldNames: mismatchDiagnosticsComplete ? Object.keys(differingFieldCounts).sort() : [],
+    neonRevisionHigherRows: mismatchDiagnosticsComplete && payload.collection === "tenders" ? neonRevisionHigherRows : null,
+    neonRevisionNotHigherRows: mismatchDiagnosticsComplete && payload.collection === "tenders" && neonRevisionHigherRows !== null
+      ? diagnosedRows - neonRevisionHigherRows
       : null,
-    neonUpdatedAtIsLater: mismatchDiagnosticsComplete
-      ? mismatchDiagnostics.every((diagnostic) => diagnostic?.neonUpdatedAtIsLater === true)
+    neonUpdatedAtLaterRows: mismatchDiagnosticsComplete ? neonUpdatedAtLaterRows : null,
+    neonUpdatedAtNotLaterRows: mismatchDiagnosticsComplete && neonUpdatedAtLaterRows !== null
+      ? diagnosedRows - neonUpdatedAtLaterRows
       : null,
     stableDuringReconciliation: typeof payload.stableDuringReconciliation === "boolean"
       ? payload.stableDuringReconciliation
@@ -76,46 +97,38 @@ export function radarBackfillReconciliationDiagnostics(error) {
 }
 
 export function radarAuditTenderMismatchDiagnostics(check) {
-  if (check?.collection !== "tenders" || check.mismatchDiagnosticsAvailable !== true
-    || !Array.isArray(check.mismatchDiagnostics)) return null;
-  const sample = check.mismatchDiagnostics.slice(0, 5);
-  if (!sample.length) return null;
-  const differingFieldNames = [...new Set(sample.flatMap((diagnostic) =>
-    Array.isArray(diagnostic?.differingFields)
-      ? diagnostic.differingFields.filter((field) => typeof field === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(field))
-      : []
-  ))].sort();
+  if (check?.collection !== "tenders") return null;
+  const summary = radarBackfillReconciliationDiagnostics({
+    status: 409,
+    payload: check,
+  });
+  if (!summary?.mismatchDiagnosticsAvailable || summary.diagnosedMismatchRows === null) return null;
   return {
-    sampleSize: sample.length,
-    totalMismatches: Number.isSafeInteger(check.contentMismatches) && check.contentMismatches >= 0
-      ? check.contentMismatches
-      : null,
-    differingFieldNames,
-    neonRevisionHigherRows: sample.filter((diagnostic) => diagnostic?.neonRevisionIsHigher === true).length,
-    neonRevisionNotHigherRows: sample.filter((diagnostic) => diagnostic?.neonRevisionIsHigher === false).length,
-    neonUpdatedAtLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === true).length,
-    neonUpdatedAtNotLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === false).length,
+    diagnosedRows: summary.diagnosedMismatchRows,
+    totalMismatches: summary.contentMismatches,
+    differingFieldCounts: summary.differingFieldCounts,
+    differingFieldNames: summary.differingFieldNames,
+    neonRevisionHigherRows: summary.neonRevisionHigherRows,
+    neonRevisionNotHigherRows: summary.neonRevisionNotHigherRows,
+    neonUpdatedAtLaterRows: summary.neonUpdatedAtLaterRows,
+    neonUpdatedAtNotLaterRows: summary.neonUpdatedAtNotLaterRows,
   };
 }
 
 export function radarAuditItemSyncMismatchDiagnostics(check) {
-  if (check?.collection !== "item_sync" || check.mismatchDiagnosticsAvailable !== true
-    || !Array.isArray(check.mismatchDiagnostics)) return null;
-  const sample = check.mismatchDiagnostics.slice(0, 5);
-  if (!sample.length) return null;
-  const differingFieldNames = [...new Set(sample.flatMap((diagnostic) =>
-    Array.isArray(diagnostic?.differingFields)
-      ? diagnostic.differingFields.filter((field) => typeof field === "string" && /^[a-z][a-z0-9_]{0,63}$/u.test(field))
-      : []
-  ))].sort();
+  if (check?.collection !== "item_sync") return null;
+  const summary = radarBackfillReconciliationDiagnostics({
+    status: 409,
+    payload: check,
+  });
+  if (!summary?.mismatchDiagnosticsAvailable || summary.diagnosedMismatchRows === null) return null;
   return {
-    sampleSize: sample.length,
-    totalMismatches: Number.isSafeInteger(check.contentMismatches) && check.contentMismatches >= 0
-      ? check.contentMismatches
-      : null,
-    differingFieldNames,
-    neonUpdatedAtLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === true).length,
-    neonUpdatedAtNotLaterRows: sample.filter((diagnostic) => diagnostic?.neonUpdatedAtIsLater === false).length,
+    diagnosedRows: summary.diagnosedMismatchRows,
+    totalMismatches: summary.contentMismatches,
+    differingFieldCounts: summary.differingFieldCounts,
+    differingFieldNames: summary.differingFieldNames,
+    neonUpdatedAtLaterRows: summary.neonUpdatedAtLaterRows,
+    neonUpdatedAtNotLaterRows: summary.neonUpdatedAtNotLaterRows,
   };
 }
 
@@ -233,7 +246,12 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
   let contentMismatches = 0;
   let watermarkRegressions = 0;
   let mismatchDiagnosticsAvailable = true;
-  const mismatchDiagnostics = [];
+  const mismatchFieldSummary = {
+    diagnosedRows: 0,
+    differingFieldCounts: {},
+    neonRevisionHigherRows: 0,
+    neonUpdatedAtLaterRows: 0,
+  };
   const pageDigests = [];
   const proofs = [];
 
@@ -266,10 +284,33 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
     if (page.checkedRows > 0) pageDigests.push(page.pageDigest);
     proofs.push(page.proof);
     if (page.contentMismatches > 0 && (collection === "tenders" || collection === "item_sync")) {
-      if (page.mismatchDiagnosticsAvailable !== true || !Array.isArray(page.mismatchDiagnostics)) {
+      const pageSummary = page.mismatchFieldSummary;
+      const pageDiagnosedRows = isNonnegativeSafeInteger(pageSummary?.diagnosedRows)
+        ? pageSummary.diagnosedRows
+        : null;
+      const pageRevisionHigherRows = isNonnegativeSafeInteger(pageSummary?.neonRevisionHigherRows)
+        ? pageSummary.neonRevisionHigherRows
+        : null;
+      const pageUpdatedLaterRows = isNonnegativeSafeInteger(pageSummary?.neonUpdatedAtLaterRows)
+        ? pageSummary.neonUpdatedAtLaterRows
+        : null;
+      const fieldCounts = pageSummary?.differingFieldCounts;
+      const validFieldCounts = fieldCounts && typeof fieldCounts === "object" && !Array.isArray(fieldCounts)
+        && Object.entries(fieldCounts).every(([field, rows]) => /^[a-z][a-z0-9_]{0,63}$/u.test(field)
+          && isNonnegativeSafeInteger(rows) && rows <= pageDiagnosedRows);
+      if (page.mismatchDiagnosticsAvailable !== true || pageDiagnosedRows !== page.contentMismatches
+        || pageRevisionHigherRows === null || pageRevisionHigherRows > pageDiagnosedRows
+        || pageUpdatedLaterRows === null || pageUpdatedLaterRows > pageDiagnosedRows
+        || !validFieldCounts) {
         mismatchDiagnosticsAvailable = false;
       } else {
-        mismatchDiagnostics.push(...page.mismatchDiagnostics.slice(0, Math.max(0, 5 - mismatchDiagnostics.length)));
+        mismatchFieldSummary.diagnosedRows += pageDiagnosedRows;
+        mismatchFieldSummary.neonRevisionHigherRows += pageRevisionHigherRows;
+        mismatchFieldSummary.neonUpdatedAtLaterRows += pageUpdatedLaterRows;
+        for (const [field, rows] of Object.entries(fieldCounts)) {
+          mismatchFieldSummary.differingFieldCounts[field] =
+            (mismatchFieldSummary.differingFieldCounts[field] ?? 0) + rows;
+        }
       }
     }
 
@@ -290,8 +331,14 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
     watermarkRegressions,
     pageDigests,
     proofs,
-    mismatchDiagnosticsAvailable: mismatchDiagnosticsAvailable && mismatchDiagnostics.length > 0,
-    mismatchDiagnostics,
+    mismatchDiagnosticsAvailable: (collection === "tenders" || collection === "item_sync")
+      && contentMismatches > 0 && mismatchDiagnosticsAvailable
+      && mismatchFieldSummary.diagnosedRows === contentMismatches,
+    mismatchFieldSummary: (collection === "tenders" || collection === "item_sync")
+        && contentMismatches > 0 && mismatchDiagnosticsAvailable
+        && mismatchFieldSummary.diagnosedRows === contentMismatches
+      ? mismatchFieldSummary
+      : null,
   };
 }
 
@@ -315,7 +362,7 @@ export async function reconcileRadarCollection(collection, request, runId = cryp
       contentMismatches: 0,
       watermarkRegressions: 0,
       mismatchDiagnosticsAvailable: false,
-      mismatchDiagnostics: [],
+      mismatchFieldSummary: null,
       stable: false,
     };
   }
@@ -492,11 +539,11 @@ export async function runRadarNeonBackfill(environment) {
           + `verificadas=${diagnostics.checkedRows ?? "indisponível"}; `
           + `ausentes=${diagnostics.missingRows ?? "indisponível"}; `
           + `divergências=${diagnostics.contentMismatches ?? "indisponível"}; `
-          + `campos=${diagnostics.differingFieldNames.length
-            ? diagnostics.differingFieldNames.join(",")
-            : diagnostics.mismatchDiagnosticsAvailable ? "nenhum identificado" : "indisponível"}; `
-          + `neonRevisionMaior=${diagnostics.neonRevisionIsHigher ?? "indisponível"}; `
-          + `neonAtualizacaoPosterior=${diagnostics.neonUpdatedAtIsLater ?? "indisponível"}; `
+          + `diagnosticadas=${diagnostics.diagnosedMismatchRows ?? "indisponível"}; `
+          + `campos=${Object.entries(diagnostics.differingFieldCounts).map(([field, rows]) => `${field}:${rows}`).join(",")
+            || (diagnostics.mismatchDiagnosticsAvailable ? "nenhum identificado" : "indisponível")}; `
+          + `neonRevisionMaior=${diagnostics.neonRevisionHigherRows ?? "indisponível"}/${diagnostics.diagnosedMismatchRows ?? "indisponível"}; `
+          + `neonAtualizacaoPosterior=${diagnostics.neonUpdatedAtLaterRows ?? "indisponível"}/${diagnostics.diagnosedMismatchRows ?? "indisponível"}; `
           + `estável=${diagnostics.stableDuringReconciliation ?? "indisponível"}.\n`,
         );
       }

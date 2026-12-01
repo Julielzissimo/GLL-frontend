@@ -21,7 +21,14 @@ function createSupabaseMock({ initialFavorites = {}, userId = "user-a", metadata
     auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) },
     functions: {
       async invoke(name, { body }) {
-        calls.push({ name, action: body.action, ids: body.ids });
+        calls.push({ name, action: body.action, ids: body.ids, numberControlPncp: body.numberControlPncp, shouldFavorite: body.shouldFavorite });
+        if (body.action === "favorite-set") {
+          const ownFavorites = favorites.get(userId) || new Set();
+          favorites.set(userId, ownFavorites);
+          if (body.shouldFavorite) ownFavorites.add(body.numberControlPncp);
+          else ownFavorites.delete(body.numberControlPncp);
+          return { data: { status: "available", numberControlPncp: body.numberControlPncp, favorite: body.shouldFavorite }, error: null };
+        }
         return {
           data: {
             status: "available",
@@ -204,7 +211,7 @@ test("detalhes mostram limitações de digitalização mesmo sem trecho extraíd
   assert.match(html, /Documento 9/);
 });
 
-test("persiste favoritos com identidade do usuário autenticado e mantém usuários isolados", async () => {
+test("persiste favoritos pelo Edge Function e mantém usuários isolados", async () => {
   const userA = createSupabaseMock({ userId: "user-a" });
   const serviceA = createRadarFavoritesService({ getClient: () => userA.client });
   assert.equal(await serviceA.setFavorite(procurementId, true), true);
@@ -221,7 +228,10 @@ test("persiste favoritos com identidade do usuário autenticado e mantém usuár
   assert.equal(await serviceB.setFavorite(procurementId, false), false);
   assert.deepEqual([...userB.favorites.get("user-a")], [procurementId]);
   assert.deepEqual([...userB.favorites.get("user-b") || []], []);
-  assert.equal(userB.calls.at(-1).ownerFilter, "user-b");
+  assert.equal(userA.calls.filter((call) => call.name === "radar-details" && call.action === "favorite-set").length, 4);
+  assert.deepEqual(userA.calls.filter((call) => call.name === "radar-details" && call.action === "favorite-set").map((call) => call.shouldFavorite), [true, true, false, true]);
+  assert.equal(userA.calls.some((call) => call.table === "radar_favoritos" && ["insert", "delete"].includes(call.action)), false);
+  assert.equal(userB.calls.some((call) => call.table === "radar_favoritos" && ["insert", "delete"].includes(call.action)), false);
 });
 
 test("carrega a página de favoritos sem gravar os metadados consultados", async () => {

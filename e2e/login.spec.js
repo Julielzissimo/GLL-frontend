@@ -60,6 +60,34 @@ function radarDetailsResponse(page, numberControlPncp, action = "details") {
   }, { timeout: 45_000 });
 }
 
+function radarImportResponse(page, numberControlPncp) {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    if (request.method() !== "POST" || !new URL(response.url()).pathname.endsWith("/functions/v1/radar-import")) return false;
+    try {
+      const payload = request.postDataJSON();
+      return payload.action === "import" && payload.numberControlPncp === numberControlPncp;
+    } catch {
+      return false;
+    }
+  }, { timeout: 45_000 });
+}
+
+function radarFavoriteSetResponse(page, numberControlPncp, shouldFavorite) {
+  return page.waitForResponse((response) => {
+    const request = response.request();
+    if (request.method() !== "POST" || !new URL(response.url()).pathname.endsWith("/functions/v1/radar-details")) return false;
+    try {
+      const payload = request.postDataJSON();
+      return payload.action === "favorite-set"
+        && payload.numberControlPncp === numberControlPncp
+        && payload.shouldFavorite === shouldFavorite;
+    } catch {
+      return false;
+    }
+  }, { timeout: 45_000 });
+}
+
 function radarDocumentsResponse(page, numberControlPncp) {
   return radarDetailsResponse(page, numberControlPncp, "documents");
 }
@@ -359,10 +387,134 @@ async function validateRadarSearchPage(page) {
   if (favoriteBeforeDetails !== favoriteOnDetails) {
     throw new Error("Abrir os detalhes alterou o estado do favorito da contratação.");
   }
+  if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
+    const favoriteButton = detailsPage.locator("#radarDetailsFavoriteButton");
+    const originalFavorite = favoriteBeforeDetails === "true";
+    if (!["true", "false"].includes(favoriteBeforeDetails)) {
+      throw new Error("O estado inicial do favorito nao pode ser identificado em homologacao.");
+    }
+    const setFavorite = async (shouldFavorite) => {
+      const desiredState = String(shouldFavorite);
+      if (await favoriteButton.getAttribute("aria-pressed") === desiredState) return;
+      const responsePromise = radarFavoriteSetResponse(detailsPage, numberControlPncp, shouldFavorite);
+      await favoriteButton.click();
+      const response = await responsePromise;
+      const payload = await response.json();
+      if (!response.ok() || payload.status !== "available" || payload.favorite !== shouldFavorite) {
+        throw new Error("A Edge Function nao confirmou a alteracao do favorito em homologacao.");
+      }
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", desiredState);
+    };
+    try {
+      const changedFavorite = !originalFavorite;
+      await setFavorite(changedFavorite);
+      await detailsPage.reload();
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(changedFavorite));
+      await setFavorite(originalFavorite);
+      await detailsPage.reload();
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
+    } finally {
+      await detailsPage.reload();
+      await expect(favoriteButton).toBeVisible();
+      if (await favoriteButton.getAttribute("aria-pressed") !== String(originalFavorite)) {
+        await setFavorite(originalFavorite);
+        await detailsPage.reload();
+      }
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
+    }
+  }
   await detailsPage.locator("#radarDetailsBackButton").click();
   await expect(detailsPage.locator("#radarListView")).toBeVisible();
   await expect(resultCard.locator("[data-radar-favorite]")).toHaveAttribute("aria-pressed", favoriteBeforeDetails);
   await detailsPage.close();
+  if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
+    const importNumberControlPncp = requiredSetting("GLL_E2E_RADAR_IMPORT_PNCP");
+    const importPage = await context.newPage();
+    const importUrl = new URL(page.url());
+    importUrl.searchParams.set("radarDetail", importNumberControlPncp);
+    const importDetailsResponsePromise = radarDetailsResponse(importPage, importNumberControlPncp);
+    await importPage.goto(importUrl.href);
+    const importDetailsResponse = await importDetailsResponsePromise;
+    if (!importDetailsResponse.ok()) {
+      throw new Error("A leitura dos detalhes reservados para o smoke de importacao falhou.");
+    }
+
+    const configuredItemNumber = process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim();
+    const itemChoice = await importPage.locator("#radarDetailsContent [data-radar-select-item]").evaluateAll((inputs, requestedNumber) => {
+      const isImported = (input) => input.parentElement?.parentElement
+        ?.querySelector("small")?.textContent?.normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "").includes("ja cadastrado") === true;
+      const configured = requestedNumber
+        ? inputs.find((input) => input.getAttribute("data-radar-select-item") === requestedNumber)
+        : null;
+      const imported = inputs.find(isImported);
+      const available = inputs.find((input) => !input.disabled);
+      const selected = configured || imported || available;
+      return selected ? {
+        number: selected.getAttribute("data-radar-select-item"),
+        alreadyImported: isImported(selected),
+        configuredFound: Boolean(configured),
+      } : null;
+    }, configuredItemNumber);
+    if (!itemChoice || !/^\d+$/u.test(itemChoice.number)
+      || (configuredItemNumber && !itemChoice.configuredFound)) {
+      throw new Error("A fixture do smoke de importacao nao contem o item esperado.");
+    }
+    const itemNumber = itemChoice.number;
+
+    let importResponse;
+    if (itemChoice && !itemChoice.alreadyImported) {
+      await importPage.locator('[data-radar-select-item="' + itemNumber + '"]').check();
+      await importPage.locator("[data-radar-import-start]").click();
+      await expect(importPage.locator("#radarImportConfirmDialog")).toBeVisible();
+      const responsePromise = radarImportResponse(importPage, importNumberControlPncp);
+      await importPage.locator("[data-radar-import-confirm]").click();
+      importResponse = await responsePromise;
+    } else {
+      const responsePromise = radarImportResponse(importPage, importNumberControlPncp);
+      await importPage.evaluate(async (input) => {
+        await fetch(input.supabaseUrl + "/functions/v1/radar-import", {
+          method: "POST",
+          headers: {
+            apikey: input.publishableKey,
+            Authorization: "Bearer " + input.accessToken,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            action: "import",
+            numberControlPncp: input.numberControlPncp,
+            selectedItemNumbers: [input.itemNumber],
+          }),
+        });
+      }, {
+        supabaseUrl: runtime.supabaseUrl,
+        publishableKey: runtime.supabaseAnonKey,
+        accessToken: authSession.access_token,
+        numberControlPncp: importNumberControlPncp,
+        itemNumber,
+      });
+      importResponse = await responsePromise;
+    }
+    const importPayload = await importResponse.json();
+    const importedItemCount = Number(importPayload.created_items || 0)
+      + Number(importPayload.already_imported_items || 0);
+    if (!importResponse.ok() || importPayload.ok !== true
+      || importPayload.selected_items !== 1 || importedItemCount !== 1
+      || !Array.isArray(importPayload.conflicts) || importPayload.conflicts.length !== 0) {
+      throw new Error("A importacao autenticada nao persistiu o item selecionado em homologacao.");
+    }
+    await importPage.reload();
+    const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
+    await expect(persistedItem).toBeVisible();
+    await expect(persistedItem).toBeDisabled();
+    const persistedImportLabel = await persistedItem.evaluate((input) => input.parentElement?.parentElement
+      ?.querySelector("small")?.textContent?.normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "").toLowerCase() || "");
+    if (!persistedImportLabel.includes("ja cadastrado")) {
+      throw new Error("A importacao do item nao persistiu apos recarregar os detalhes em homologacao.");
+    }
+    await importPage.close();
+  }
   const longDescription = Array.from({ length: 8 }, () => "Contratação de serviços especializados para fornecimento, instalação e manutenção de equipamentos destinados às unidades administrativas do município.").join(" ");
   const objectDisclosureState = await resultCard.evaluate(async (card, text) => {
     const heading = card.querySelector(".radar-result-object");

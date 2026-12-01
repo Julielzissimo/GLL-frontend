@@ -77,9 +77,13 @@ test("reconciliation diagnostics expose only safe collection counts", () => {
     missingRows: 0,
     contentMismatches: 1,
     mismatchDiagnosticsAvailable: false,
+    diagnosedMismatchRows: null,
+    differingFieldCounts: {},
     differingFieldNames: [],
-    neonRevisionIsHigher: null,
-    neonUpdatedAtIsLater: null,
+    neonRevisionHigherRows: null,
+    neonRevisionNotHigherRows: null,
+    neonUpdatedAtLaterRows: null,
+    neonUpdatedAtNotLaterRows: null,
     stableDuringReconciliation: false,
   });
   assert.equal(radarBackfillReconciliationDiagnostics({
