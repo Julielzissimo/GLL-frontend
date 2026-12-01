@@ -406,10 +406,21 @@ async function validateRadarSearchPage(page) {
       await expect(favoriteButton).toHaveAttribute("aria-pressed", desiredState);
     };
     try {
-      await setFavorite(!originalFavorite);
+      const changedFavorite = !originalFavorite;
+      await setFavorite(changedFavorite);
+      await detailsPage.reload();
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(changedFavorite));
       await setFavorite(originalFavorite);
+      await detailsPage.reload();
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
     } finally {
-      await setFavorite(originalFavorite);
+      await detailsPage.reload();
+      await expect(favoriteButton).toBeVisible();
+      if (await favoriteButton.getAttribute("aria-pressed") !== String(originalFavorite)) {
+        await setFavorite(originalFavorite);
+        await detailsPage.reload();
+      }
+      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
     }
   }
   await detailsPage.locator("#radarDetailsBackButton").click();
@@ -492,8 +503,15 @@ async function validateRadarSearchPage(page) {
       || !Array.isArray(importPayload.conflicts) || importPayload.conflicts.length !== 0) {
       throw new Error("A importacao autenticada nao persistiu o item selecionado em homologacao.");
     }
-    if (itemChoice && !itemChoice.alreadyImported) {
-      await expect(importPage.locator('[data-radar-select-item="' + itemNumber + '"]')).toBeDisabled();
+    await importPage.reload();
+    const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
+    await expect(persistedItem).toBeVisible();
+    await expect(persistedItem).toBeDisabled();
+    const persistedImportLabel = await persistedItem.evaluate((input) => input.parentElement?.parentElement
+      ?.querySelector("small")?.textContent?.normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "").toLowerCase() || "");
+    if (!persistedImportLabel.includes("ja cadastrado")) {
+      throw new Error("A importacao do item nao persistiu apos recarregar os detalhes em homologacao.");
     }
     await importPage.close();
   }
