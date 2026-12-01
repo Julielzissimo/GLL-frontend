@@ -428,11 +428,23 @@ async function validateRadarSearchPage(page) {
   await expect(resultCard.locator("[data-radar-favorite]")).toHaveAttribute("aria-pressed", favoriteBeforeDetails);
   await detailsPage.close();
   if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
-    const importCandidates = simple.body.results
-      .map((result) => result.numberControlPncp)
+    const importCandidates = [...new Set([
+      numberControlPncp,
+      knownProcurement.numberControlPncp,
+      ...simple.body.results.map((result) => result.numberControlPncp),
+    ])]
       .filter((numberControlPncp) => /^\d{14}-\d-\d{6}\/\d{4}$/u.test(numberControlPncp || ""))
       .slice(0, 10);
     let importNumberControlPncp = null;
+    let unavailableDetailsCount = 0;
+    let otherCatalogCount = 0;
+    let noPublishedItemsCount = 0;
+    const returnToRadarResults = async () => {
+      if (await page.locator("#radarDetailsView").isVisible()) {
+        await page.locator("#radarDetailsBackButton").click();
+      }
+      await expect(page.locator("#radarListView")).toBeVisible();
+    };
     for (const candidate of importCandidates) {
       const candidateCard = page.locator('[data-radar-card-view="items"][data-radar-id="' + candidate + '"]');
       if (await candidateCard.count() === 0) continue;
@@ -440,29 +452,33 @@ async function validateRadarSearchPage(page) {
       await candidateCard.click();
       const candidateDetailsResponse = await candidateDetailsPromise;
       if (!candidateDetailsResponse.ok()) {
-        await page.locator("#radarDetailsBackButton").click();
-        await expect(page.locator("#radarListView")).toBeVisible();
+        unavailableDetailsCount += 1;
+        await returnToRadarResults();
         continue;
       }
       const candidateDetails = await candidateDetailsResponse.json();
       if (candidateDetails.status !== "available"
-        || candidateDetails.contract?.numeroControlePNCP !== candidate
-        || candidateDetails.catalogSource !== "homolog") {
-        await page.locator("#radarDetailsBackButton").click();
-        await expect(page.locator("#radarListView")).toBeVisible();
+        || candidateDetails.contract?.numeroControlePNCP !== candidate) {
+        unavailableDetailsCount += 1;
+        await returnToRadarResults();
+        continue;
+      }
+      if (candidateDetails.catalogSource !== "homolog") {
+        otherCatalogCount += 1;
+        await returnToRadarResults();
         continue;
       }
       const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
       if (publishedItems === 0) {
-        await page.locator("#radarDetailsBackButton").click();
-        await expect(page.locator("#radarListView")).toBeVisible();
+        noPublishedItemsCount += 1;
+        await returnToRadarResults();
         continue;
       }
       importNumberControlPncp = candidate;
       break;
     }
     if (!importNumberControlPncp) {
-      throw new Error("Nenhum edital de homologacao com itens publicados foi encontrado para o smoke de importacao.");
+      throw new Error(`Nenhum edital homologado com itens publicados foi encontrado (sem detalhes: ${unavailableDetailsCount}; outra origem: ${otherCatalogCount}; sem itens publicados: ${noPublishedItemsCount}).`);
     }
     const importPage = page;
     const configuredItemNumber = process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim();
