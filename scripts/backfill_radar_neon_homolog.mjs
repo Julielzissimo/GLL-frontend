@@ -63,6 +63,12 @@ export function radarBackfillReconciliationDiagnostics(error) {
   }
   const neonRevisionHigherRows = count(rawSummary?.neonRevisionHigherRows);
   const neonUpdatedAtLaterRows = count(rawSummary?.neonUpdatedAtLaterRows);
+  const neonEngineIdentityMatchesRows = count(rawSummary?.neonEngineIdentityMatchesRows);
+  const neonEngineRevisionMatchesRows = count(rawSummary?.neonEngineRevisionMatchesRows);
+  const neonEnginePayloadMatchesRows = count(rawSummary?.neonEnginePayloadMatchesRows);
+  const neonSourceFreshnessNotOlderRows = count(rawSummary?.neonSourceFreshnessNotOlderRows);
+  const neonSyncWatermarkNotOlderRows = count(rawSummary?.neonSyncWatermarkNotOlderRows);
+  const neonNumeroCompraMatchesSequenceRows = count(rawSummary?.neonNumeroCompraMatchesSequenceRows);
   const mismatchDiagnosticsComplete = payload.mismatchDiagnosticsAvailable === true
     && contentMismatches !== null
     && contentMismatches > 0
@@ -90,6 +96,30 @@ export function radarBackfillReconciliationDiagnostics(error) {
     neonUpdatedAtNotLaterRows: mismatchDiagnosticsComplete && neonUpdatedAtLaterRows !== null
       ? diagnosedRows - neonUpdatedAtLaterRows
       : null,
+    neonEngineIdentityMatchesRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonEngineIdentityMatchesRows !== null && neonEngineIdentityMatchesRows <= diagnosedRows
+      ? neonEngineIdentityMatchesRows
+      : null,
+    neonEngineRevisionMatchesRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonEngineRevisionMatchesRows !== null && neonEngineRevisionMatchesRows <= diagnosedRows
+      ? neonEngineRevisionMatchesRows
+      : null,
+    neonEnginePayloadMatchesRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonEnginePayloadMatchesRows !== null && neonEnginePayloadMatchesRows <= diagnosedRows
+      ? neonEnginePayloadMatchesRows
+      : null,
+    neonSourceFreshnessNotOlderRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonSourceFreshnessNotOlderRows !== null && neonSourceFreshnessNotOlderRows <= diagnosedRows
+      ? neonSourceFreshnessNotOlderRows
+      : null,
+    neonSyncWatermarkNotOlderRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonSyncWatermarkNotOlderRows !== null && neonSyncWatermarkNotOlderRows <= diagnosedRows
+      ? neonSyncWatermarkNotOlderRows
+      : null,
+    neonNumeroCompraMatchesSequenceRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonNumeroCompraMatchesSequenceRows !== null && neonNumeroCompraMatchesSequenceRows <= diagnosedRows
+      ? neonNumeroCompraMatchesSequenceRows
+      : null,
     stableDuringReconciliation: typeof payload.stableDuringReconciliation === "boolean"
       ? payload.stableDuringReconciliation
       : null,
@@ -112,6 +142,12 @@ export function radarAuditTenderMismatchDiagnostics(check) {
     neonRevisionNotHigherRows: summary.neonRevisionNotHigherRows,
     neonUpdatedAtLaterRows: summary.neonUpdatedAtLaterRows,
     neonUpdatedAtNotLaterRows: summary.neonUpdatedAtNotLaterRows,
+    neonEngineIdentityMatchesRows: summary.neonEngineIdentityMatchesRows,
+    neonEngineRevisionMatchesRows: summary.neonEngineRevisionMatchesRows,
+    neonEnginePayloadMatchesRows: summary.neonEnginePayloadMatchesRows,
+    neonSourceFreshnessNotOlderRows: summary.neonSourceFreshnessNotOlderRows,
+    neonSyncWatermarkNotOlderRows: summary.neonSyncWatermarkNotOlderRows,
+    neonNumeroCompraMatchesSequenceRows: summary.neonNumeroCompraMatchesSequenceRows,
   };
 }
 

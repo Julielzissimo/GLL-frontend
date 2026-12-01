@@ -84,6 +84,12 @@ test("reconciliation diagnostics expose only safe collection counts", () => {
     neonRevisionNotHigherRows: null,
     neonUpdatedAtLaterRows: null,
     neonUpdatedAtNotLaterRows: null,
+    neonEngineIdentityMatchesRows: null,
+    neonEngineRevisionMatchesRows: null,
+    neonEnginePayloadMatchesRows: null,
+    neonSourceFreshnessNotOlderRows: null,
+    neonSyncWatermarkNotOlderRows: null,
+    neonNumeroCompraMatchesSequenceRows: null,
     stableDuringReconciliation: false,
   });
   assert.equal(radarBackfillReconciliationDiagnostics({
@@ -111,6 +117,38 @@ test("backfill finalization validates every collection from the content reconcil
   assert.equal(isRadarBackfillFinalized({ ...result, verifiedCollections: result.verifiedCollections.slice(1) }), false);
   assert.equal(isRadarBackfillFinalized({ ...result, verifiedCollections: [...result.verifiedCollections.slice(1), result.verifiedCollections[1]] }), false);
   assert.equal(isRadarBackfillFinalized({ ...result, stableAcrossPasses: false }), false);
+});
+
+test("tender diagnostics expose aggregate engine identity and freshness evidence only", () => {
+  const diagnostics = radarBackfillReconciliationDiagnostics({
+    status: 409,
+    payload: {
+      collection: "tenders",
+      contentMismatches: 2,
+      mismatchDiagnosticsAvailable: true,
+      mismatchFieldSummary: {
+        diagnosedRows: 2,
+        differingFieldCounts: { atualizado_em: 2 },
+        neonRevisionHigherRows: 0,
+        neonUpdatedAtLaterRows: 2,
+        neonEngineIdentityMatchesRows: 2,
+        neonEngineRevisionMatchesRows: 2,
+        neonEnginePayloadMatchesRows: 2,
+        neonSourceFreshnessNotOlderRows: 2,
+        neonSyncWatermarkNotOlderRows: 1,
+        neonNumeroCompraMatchesSequenceRows: 2,
+      },
+    },
+  });
+
+  assert.equal(diagnostics.neonEngineIdentityMatchesRows, 2);
+  assert.equal(diagnostics.neonEngineRevisionMatchesRows, 2);
+  assert.equal(diagnostics.neonEnginePayloadMatchesRows, 2);
+  assert.equal(diagnostics.neonSourceFreshnessNotOlderRows, 2);
+  assert.equal(diagnostics.neonSyncWatermarkNotOlderRows, 1);
+  assert.equal(diagnostics.neonNumeroCompraMatchesSequenceRows, 2);
+  assert.equal(JSON.stringify(diagnostics).includes("numero_controle_pncp"), false);
+  assert.equal(JSON.stringify(diagnostics).includes("sourceValue"), false);
 });
 
 test("reconciliation walks each page twice and compares stable content digests", async () => {

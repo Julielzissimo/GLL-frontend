@@ -69,7 +69,13 @@ for (const check of audit.checks) {
       `tenders diagnóstico (todas as divergências): diagnosticados=${diagnostics.diagnosedRows}/${diagnostics.totalMismatches}; `
       + `campos_contagem=${fieldCounts || "nenhum identificado"}; `
       + `revisão_Neon_mais_alta=${diagnostics.neonRevisionHigherRows}/${diagnostics.diagnosedRows}; `
-      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.diagnosedRows}.\n`,
+      + `atualizado_em_Neon_mais_recente=${diagnostics.neonUpdatedAtLaterRows}/${diagnostics.diagnosedRows}; `
+      + `identidade_engine_confirmada=${diagnostics.neonEngineIdentityMatchesRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `revisão_engine_confirmada=${diagnostics.neonEngineRevisionMatchesRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `hash_engine_confirmado=${diagnostics.neonEnginePayloadMatchesRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `atualização_fonte_Neon_não_mais_antiga=${diagnostics.neonSourceFreshnessNotOlderRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `watermark_sincronização_Neon_não_mais_antigo=${diagnostics.neonSyncWatermarkNotOlderRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `numero_compra_confere_com_sequência=${diagnostics.neonNumeroCompraMatchesSequenceRows ?? "n/d"}/${diagnostics.diagnosedRows}.\n`,
     );
   }
   if (check.collection === "item_sync" && check.contentMismatches > 0) {
