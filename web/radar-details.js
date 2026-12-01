@@ -233,13 +233,6 @@ export function mapRadarFavoriteMetadata(row, platformNames = new Map()) {
   };
 }
 
-function clientUserId(client) {
-  return client.auth.getUser().then(({ data, error }) => {
-    if (error || !data?.user?.id) throw new Error("Entre novamente para acessar seus favoritos.");
-    return data.user.id;
-  });
-}
-
 export function createRadarFavoritesService({ getClient } = {}) {
   const favoriteIds = new Set();
 
@@ -305,22 +298,18 @@ export function createRadarFavoritesService({ getClient } = {}) {
     const id = String(numberControlPncp || "").trim();
     if (!id) throw new Error("Identificador PNCP inválido.");
     const activeClient = client();
-    const userId = await clientUserId(activeClient);
-    if (shouldFavorite) {
-      const { error } = await activeClient.from("radar_favoritos").insert({
-        user_id: userId,
-        numero_controle_pncp: id,
-      });
-      if (error && error.code !== "23505") throw new Error("Não foi possível favoritar esta licitação. Tente novamente.");
-      favoriteIds.add(id);
-      return true;
+    const desired = Boolean(shouldFavorite);
+    const { data, error } = await activeClient.functions.invoke("radar-details", {
+      body: { action: "favorite-set", numberControlPncp: id, shouldFavorite: desired },
+    });
+    if (error || data?.status !== "available" || data.favorite !== desired) {
+      throw new Error(desired
+        ? "Não foi possível favoritar esta licitação. Tente novamente."
+        : "Não foi possível remover esta licitação dos favoritos.");
     }
-    const { error } = await activeClient.from("radar_favoritos").delete()
-      .eq("user_id", userId)
-      .eq("numero_controle_pncp", id);
-    if (error) throw new Error("Não foi possível remover esta licitação dos favoritos.");
-    favoriteIds.delete(id);
-    return false;
+    if (desired) favoriteIds.add(id);
+    else favoriteIds.delete(id);
+    return desired;
   }
 
   return Object.freeze({
