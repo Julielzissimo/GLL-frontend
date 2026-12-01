@@ -428,15 +428,39 @@ async function validateRadarSearchPage(page) {
   await expect(resultCard.locator("[data-radar-favorite]")).toHaveAttribute("aria-pressed", favoriteBeforeDetails);
   await detailsPage.close();
   if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
-    const importNumberControlPncp = requiredSetting("GLL_E2E_RADAR_IMPORT_PNCP");
-    const importPage = await context.newPage();
-    const importUrl = new URL(page.url());
-    importUrl.searchParams.set("radarDetail", importNumberControlPncp);
-    const importDetailsResponsePromise = radarDetailsResponse(importPage, importNumberControlPncp);
-    await importPage.goto(importUrl.href);
-    const importDetailsResponse = await importDetailsResponsePromise;
-    if (!importDetailsResponse.ok()) {
-      throw new Error("A leitura dos detalhes reservados para o smoke de importacao falhou.");
+    const importCandidates = simple.body.results
+      .map((result) => result.numberControlPncp)
+      .filter((numberControlPncp) => /^\d{14}-\d-\d{6}\/\d{4}$/u.test(numberControlPncp || ""))
+      .slice(0, 10);
+    let importPage = null;
+    let importNumberControlPncp = null;
+    for (const candidate of importCandidates) {
+      const candidatePage = await context.newPage();
+      const importUrl = new URL(page.url());
+      importUrl.searchParams.set("radarDetail", candidate);
+      const importDetailsResponsePromise = radarDetailsResponse(candidatePage, candidate);
+      await candidatePage.goto(importUrl.href);
+      const importDetailsResponse = await importDetailsResponsePromise;
+      if (!importDetailsResponse.ok()) {
+        await candidatePage.close();
+        continue;
+      }
+      const importDetails = await importDetailsResponse.json();
+      if (importDetails.status !== "available" || importDetails.catalogSource !== "homolog") {
+        await candidatePage.close();
+        continue;
+      }
+      const publishedItems = await candidatePage.locator("#radarDetailsContent [data-radar-select-item]").count();
+      if (publishedItems === 0) {
+        await candidatePage.close();
+        continue;
+      }
+      importPage = candidatePage;
+      importNumberControlPncp = candidate;
+      break;
+    }
+    if (!importPage || !importNumberControlPncp) {
+      throw new Error("Nenhum edital de homologacao com itens publicados foi encontrado para o smoke de importacao.");
     }
 
     const configuredItemNumber = process.env.GLL_E2E_RADAR_IMPORT_ITEM?.trim();
