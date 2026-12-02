@@ -534,22 +534,30 @@ export async function auditRadarNeonCollections(supabaseUrl, functionHeaders) {
   };
 }
 
-export async function runRadarNeonBackfill(environment) {
+export async function runRadarNeonBackfill(environment, suppliedAuthorization = null) {
   const { supabaseUrl, publishableKey } = await readSupabaseConfig(environment);
   const headers = { apikey: publishableKey, "content-type": "application/json" };
   let functionHeaders = headers;
   if (environment === "homolog") {
-    const email = requiredEnvironment("GLL_E2E_EMAIL", environment);
-    const password = requiredEnvironment("GLL_E2E_PASSWORD", environment);
-    const session = await fetchJson(
-      `${supabaseUrl}/auth/v1/token?grant_type=password`,
-      { method: "POST", headers, body: JSON.stringify({ email, password }) },
-      "Autenticação do administrador E2E",
-    );
-    const accessToken = session?.access_token;
-    if (typeof accessToken !== "string" || !accessToken) throw new Error("A autenticação não retornou uma sessão válida.");
-    functionHeaders = { ...headers, authorization: `Bearer ${accessToken}` };
+    if (suppliedAuthorization !== null) {
+      if (typeof suppliedAuthorization !== "string" || !/^Bearer\s+\S+$/u.test(suppliedAuthorization)) {
+        throw new Error("A sessão E2E compartilhada não é válida.");
+      }
+      functionHeaders = { ...headers, authorization: suppliedAuthorization };
+    } else {
+      const email = requiredEnvironment("GLL_E2E_EMAIL", environment);
+      const password = requiredEnvironment("GLL_E2E_PASSWORD", environment);
+      const session = await fetchJson(
+        `${supabaseUrl}/auth/v1/token?grant_type=password`,
+        { method: "POST", headers, body: JSON.stringify({ email, password }) },
+        "Autenticação do administrador E2E",
+      );
+      const accessToken = session?.access_token;
+      if (typeof accessToken !== "string" || !accessToken) throw new Error("A autenticação não retornou uma sessão válida.");
+      functionHeaders = { ...headers, authorization: `Bearer ${accessToken}` };
+    }
   } else if (environment === "production") {
+    if (suppliedAuthorization !== null) throw new Error("Uma sessão E2E não pode ser usada em produção.");
     const backfillToken = requiredEnvironment("GLL_RADAR_BACKFILL_TOKEN", environment);
     functionHeaders = { ...headers, "x-radar-backfill-token": backfillToken };
   } else {

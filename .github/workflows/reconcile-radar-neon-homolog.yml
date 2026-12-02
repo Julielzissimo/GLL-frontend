@@ -1,0 +1,118 @@
+name: Radar Neon - reconciliação seletiva em homologação
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_environment:
+        description: Confirme que a operação será executada somente em homologação
+        required: true
+        type: choice
+        options:
+          - CANCELAR
+          - HOMOLOG
+        default: CANCELAR
+      mode:
+        description: Gere a prévia sem gravar ou aplique a correção e valide a readiness
+        required: true
+        type: choice
+        options:
+          - preview
+          - apply
+        default: preview
+      apply_confirmation:
+        description: Confirmação adicional exigida para a escrita em homologação
+        required: true
+        type: choice
+        options:
+          - CANCELAR
+          - APPLY_HOMOLOG
+        default: CANCELAR
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar-neon-target-ahead-homolog
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: >-
+      github.ref_name == 'homolog' && inputs.confirm_environment == 'HOMOLOG' &&
+      (inputs.mode == 'preview' || inputs.apply_confirmation == 'APPLY_HOMOLOG')
+    runs-on: ubuntu-latest
+    environment: homolog
+    timeout-minutes: 360
+    steps:
+      - name: Obter a branch de homologação
+        uses: actions/checkout@v6
+        with:
+          ref: homolog
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar prévia ou correção seletiva e validação completa
+        id: reconciliation
+        env:
+          GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL }}
+          GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD }}
+          GLL_RADAR_RECONCILIATION_MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/reconcile_radar_neon_target_ahead.mjs \
+            | tee "$RUNNER_TEMP/radar-neon-target-ahead-summary.jsonl"
+
+      - name: Registrar evidência
+        if: always()
+        shell: bash
+        env:
+          RECONCILIATION_RESULT: ${{ steps.reconciliation.outcome }}
+          RECONCILIATION_MODE: ${{ inputs.mode }}
+        run: |
+          evidence="evidencia-radar-neon-reconciliacao-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.md"
+          {
+            echo "# Evidência da reconciliação Radar Neon"
+            echo
+            echo "- Ambiente: homologação"
+            echo "- Branch: \`${GITHUB_REF_NAME}\`"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Execução: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Data UTC: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "- Modo: \`${RECONCILIATION_MODE}\`"
+            echo "- Resultado: \`${RECONCILIATION_RESULT:-não executado}\`"
+            if [[ -f "$RUNNER_TEMP/radar-neon-target-ahead-summary.jsonl" ]]; then
+              echo
+              echo "## Contagens agregadas"
+              echo '```json'
+              cat "$RUNNER_TEMP/radar-neon-target-ahead-summary.jsonl"
+              echo '```'
+            fi
+            if [[ "${RECONCILIATION_MODE}" == "apply" && "${RECONCILIATION_RESULT}" == "success" ]]; then
+              echo "- Reconciliação paginada: concluída"
+              echo "- Backfill completo e readiness: confirmados; origem de leitura preservada em Supabase"
+            elif [[ "${RECONCILIATION_MODE}" == "preview" && "${RECONCILIATION_RESULT}" == "success" ]]; then
+              echo "- Prévia: concluída; nenhuma linha foi alterada"
+            else
+              echo "- Validação: não concluída; verificar o log da execução"
+            fi
+            echo "- Credenciais: armazenadas nos secrets do Environment; não incluídas nesta evidência"
+          } > "$evidence"
+          cat "$evidence" >> "$GITHUB_STEP_SUMMARY"
+          echo "EVIDENCE_FILE=$evidence" >> "$GITHUB_ENV"
+
+      - name: Armazenar evidência
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-radar-neon-reconciliacao-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.EVIDENCE_FILE }}
+          if-no-files-found: error
+          retention-days: 90
