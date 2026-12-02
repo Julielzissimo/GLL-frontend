@@ -581,13 +581,11 @@ async function validateRadarSearchPage(page) {
     }
     const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
     await expect(persistedItem).toBeVisible();
-    await expect(persistedItem).toBeDisabled();
-    const persistedImportLabel = await persistedItem.evaluate((input) => input.parentElement?.parentElement
+    await expect.poll(() => persistedItem.evaluate((input) => input.parentElement?.parentElement
       ?.querySelector("small")?.textContent?.normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "").toLowerCase() || "");
-    if (!persistedImportLabel.includes("ja cadastrado")) {
-      throw new Error("A importacao do item nao apareceu no estado persistido consultado em homologacao.");
-    }
+      .replace(/\p{Diacritic}/gu, "").toLowerCase() || ""), { timeout: 15_000 })
+      .toContain("ja cadastrado");
+    await expect(persistedItem).toBeDisabled();
     await importCandidateCard.click();
     await expect(importPage.locator("#radarDetailsView")).toBeHidden();
     await expect(importPage.locator("#radarListView")).toBeVisible();
