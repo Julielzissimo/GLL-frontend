@@ -60,6 +60,18 @@ function radarDetailsResponse(page, numberControlPncp, action = "details") {
   }, { timeout: 45_000 });
 }
 
+async function reloadRadarDetailsPage(page, numberControlPncp) {
+  const responsePromise = radarDetailsResponse(page, numberControlPncp);
+  await page.reload();
+  const response = await responsePromise;
+  if (!response.ok()) throw new Error(`A recarga dos detalhes do Radar retornou HTTP ${response.status()}.`);
+  const payload = await response.json();
+  if (payload.status !== "available" || payload.contract?.numeroControlePNCP !== numberControlPncp) {
+    throw new Error("A recarga dos detalhes do Radar não confirmou a contratação solicitada.");
+  }
+  await expect(page.locator("#radarDetailsFavoriteButton")).toBeEnabled({ timeout: 45_000 });
+}
+
 function radarImportResponse(page, numberControlPncp) {
   return page.waitForResponse((response) => {
     const request = response.request();
@@ -408,17 +420,17 @@ async function validateRadarSearchPage(page) {
     try {
       const changedFavorite = !originalFavorite;
       await setFavorite(changedFavorite);
-      await detailsPage.reload();
+      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
       await expect(favoriteButton).toHaveAttribute("aria-pressed", String(changedFavorite));
       await setFavorite(originalFavorite);
-      await detailsPage.reload();
+      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
       await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
     } finally {
-      await detailsPage.reload();
+      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
       await expect(favoriteButton).toBeVisible();
       if (await favoriteButton.getAttribute("aria-pressed") !== String(originalFavorite)) {
         await setFavorite(originalFavorite);
-        await detailsPage.reload();
+        await reloadRadarDetailsPage(detailsPage, numberControlPncp);
       }
       await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
     }
