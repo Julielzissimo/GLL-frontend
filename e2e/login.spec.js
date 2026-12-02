@@ -482,6 +482,24 @@ async function validateRadarSearchPage(page) {
         await returnToRadarResults(candidateCard);
         continue;
       }
+      const itemSelection = page.locator("#radarDetailsContent [data-radar-select-item]");
+      const expectedItemCount = Array.isArray(candidateDetails.items?.items)
+        ? candidateDetails.items.items.length
+        : 0;
+      if (expectedItemCount === 0) {
+        noPublishedItemsCount += 1;
+        await returnToRadarResults(candidateCard);
+        continue;
+      }
+      if (expectedItemCount > 0) {
+        await expect.poll(() => itemSelection.count(), { timeout: 45_000 }).toBe(expectedItemCount);
+      }
+      await expect.poll(() => itemSelection.evaluateAll((inputs) => {
+        const isImported = (input) => input.parentElement?.parentElement
+          ?.querySelector("small")?.textContent?.normalize("NFD")
+          .replace(/\p{Diacritic}/gu, "").includes("ja cadastrado") === true;
+        return inputs.some(isImported) || inputs.some((input) => !input.disabled);
+      }), { timeout: 45_000 }).toBe(true);
       const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
       if (publishedItems === 0) {
         noPublishedItemsCount += 1;
