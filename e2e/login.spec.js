@@ -197,7 +197,7 @@ async function submitRadarSearch(page, predicate, { verifyScrollPersistence = fa
   return { payload, body };
 }
 
-async function validateRadarSearchPage(page, runtime) {
+async function validateRadarSearchPage(page, runtime, authSession) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#navRadarSearchButton").click();
   await expect(page.locator("#radarSearchPage")).toBeVisible();
@@ -876,7 +876,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       return;
     }
 
-    await validateRadarSearchPage(page, runtime);
+    await validateRadarSearchPage(page, runtime, authSession);
     await expect(page.locator("#editOwnProfileFooterButton")).toHaveCount(0);
     await expect(page.locator(".topbar-actions > #logoutButton")).toHaveCount(0);
     await page.locator("#profileMenuButton").click();
