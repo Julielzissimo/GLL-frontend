@@ -215,6 +215,12 @@ test("paged reconciliation aggregates every mismatch without retaining row keys"
           differingFieldCounts: firstPage ? { atualizado_em: 2, objeto_compra: 1 } : { numero_compra: 1 },
           neonRevisionHigherRows: firstPage ? 2 : 0,
           neonUpdatedAtLaterRows: firstPage ? 2 : 1,
+          neonEngineIdentityMatchesRows: firstPage ? 3 : 1,
+          neonEngineRevisionMatchesRows: firstPage ? 2 : 1,
+          neonEnginePayloadMatchesRows: firstPage ? 2 : 0,
+          neonSourceFreshnessNotOlderRows: firstPage ? 3 : 1,
+          neonSyncWatermarkNotOlderRows: firstPage ? 2 : 1,
+          neonNumeroCompraMatchesSequenceRows: firstPage ? 1 : 1,
         },
       };
     }
@@ -228,7 +234,52 @@ test("paged reconciliation aggregates every mismatch without retaining row keys"
     differingFieldCounts: { atualizado_em: 2, objeto_compra: 1, numero_compra: 1 },
     neonRevisionHigherRows: 2,
     neonUpdatedAtLaterRows: 3,
+    neonEngineIdentityMatchesRows: 4,
+    neonEngineRevisionMatchesRows: 3,
+    neonEnginePayloadMatchesRows: 2,
+    neonSourceFreshnessNotOlderRows: 4,
+    neonSyncWatermarkNotOlderRows: 3,
+    neonNumeroCompraMatchesSequenceRows: 2,
   });
   assert.equal(JSON.stringify(result).includes("cursor-next"), false);
   assert.equal(requests.filter((body) => body.reconciliationPage).length, 2);
+});
+
+test("paged tender reconciliation rejects incomplete Engine evidence", async () => {
+  const { reconcileRadarCollection } = await import("./backfill_radar_neon_homolog.mjs");
+  const result = await reconcileRadarCollection("tenders", async (body) => {
+    if (body.verify) return { sourceCount: 1, neonCount: 1, neonCountAtLeastSourceCount: true };
+    if (body.reconciliationPage) {
+      return {
+        collection: "tenders",
+        checkedRows: 1,
+        missingRows: 0,
+        contentMismatches: 1,
+        watermarkRegressions: 0,
+        pageDigest: "d".repeat(64),
+        nextCursor: null,
+        done: true,
+        proof: {
+          payload: { runId: body.runId, passNumber: body.passNumber, collection: "tenders" },
+          signature: "e".repeat(64),
+        },
+        mismatchDiagnosticsAvailable: true,
+        mismatchFieldSummary: {
+          diagnosedRows: 1,
+          differingFieldCounts: { atualizado_em: 1 },
+          neonRevisionHigherRows: 0,
+          neonUpdatedAtLaterRows: 1,
+          neonEngineIdentityMatchesRows: 1,
+          neonEngineRevisionMatchesRows: 1,
+          neonEnginePayloadMatchesRows: 1,
+          neonSourceFreshnessNotOlderRows: 1,
+          neonSyncWatermarkNotOlderRows: 1,
+        },
+      };
+    }
+    throw new Error("unexpected request");
+  }, "22222222-2222-4222-8222-222222222222");
+
+  assert.equal(result.mismatchDiagnosticsAvailable, false);
+  assert.equal(result.mismatchFieldSummary, null);
 });
