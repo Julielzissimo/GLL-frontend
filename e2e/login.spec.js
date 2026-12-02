@@ -453,6 +453,42 @@ async function validateRadarSearchPage(page) {
     let unavailableDetailsCount = 0;
     let otherCatalogCount = 0;
     let noPublishedItemsCount = 0;
+    const importStatusRequests = [];
+    const trackedImportStatusRequests = new WeakMap();
+    page.on("request", (request) => {
+      if (request.method() !== "GET") return;
+      let table;
+      try { table = new URL(request.url()).pathname.match(/\/rest\/v1\/(radar_importacoes|bids|items)$/u)?.[1]; } catch { return; }
+      if (!table) return;
+      const record = { table, status: "pending" };
+      trackedImportStatusRequests.set(request, record);
+      importStatusRequests.push(record);
+    });
+    page.on("response", (response) => {
+      const record = trackedImportStatusRequests.get(response.request());
+      if (record) record.status = response.status();
+    });
+    page.on("requestfailed", (request) => {
+      const record = trackedImportStatusRequests.get(request);
+      if (record) { record.status = "failed"; record.failure = request.failure()?.errorText || "request failed"; }
+    });
+    const logSafeImportStatusDiagnostic = async (itemSelection, phase) => {
+      const ui = await itemSelection.evaluateAll((inputs) => {
+        const isImported = (input) => input.parentElement?.parentElement?.querySelector("small")?.textContent?.normalize("NFD")
+          .replace(/\p{Diacritic}/gu, "").toLowerCase().includes("ja cadastrado") === true;
+        const content = document.querySelector("#radarDetailsContent");
+        const statuses = [...(content?.querySelectorAll("[role=status]") || [])];
+        return {
+          itemCount: inputs.length,
+          disabledCount: inputs.filter((input) => input.disabled).length,
+          importedLabelCount: inputs.filter(isImported).length,
+          importInProgress: Boolean(content?.querySelector("[data-radar-import-status]")),
+          importStateWarning: statuses.some((node) => node.textContent?.normalize("NFD")
+            .replace(/\p{Diacritic}/gu, "").toLowerCase().includes("estado anterior da importacao")),
+        };
+      });
+      console.log("SAFE_RADAR_IMPORT_STATUS " + JSON.stringify({ phase, ui, requests: importStatusRequests.slice(-16) }));
+    };
     const returnToRadarResults = async (candidateCard) => {
       if (await page.locator("#radarDetailsView").isVisible()) {
         await candidateCard.click();
@@ -495,12 +531,17 @@ async function validateRadarSearchPage(page) {
       if (expectedItemCount > 0) {
         await expect.poll(() => itemSelection.count(), { timeout: 45_000 }).toBe(expectedItemCount);
       }
-      await expect.poll(() => itemSelection.evaluateAll((inputs) => {
-        const isImported = (input) => input.parentElement?.parentElement
-          ?.querySelector("small")?.textContent?.normalize("NFD")
-          .replace(/\p{Diacritic}/gu, "").includes("ja cadastrado") === true;
-        return inputs.some(isImported) || inputs.some((input) => !input.disabled);
-      }), { timeout: 45_000 }).toBe(true);
+      try {
+        await expect.poll(() => itemSelection.evaluateAll((inputs) => {
+          const isImported = (input) => input.parentElement?.parentElement
+            ?.querySelector("small")?.textContent?.normalize("NFD")
+            .replace(/\p{Diacritic}/gu, "").includes("ja cadastrado") === true;
+          return inputs.some(isImported) || inputs.some((input) => !input.disabled);
+        }), { timeout: 12_000 }).toBe(true);
+      } catch {
+        await logSafeImportStatusDiagnostic(itemSelection, "before-import");
+        throw new Error("O estado de importacao do edital nao ficou disponivel para o teste.");
+      }
       const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
       if (publishedItems === 0) {
         noPublishedItemsCount += 1;
@@ -581,10 +622,15 @@ async function validateRadarSearchPage(page) {
     }
     const persistedItem = importPage.locator('[data-radar-select-item="' + itemNumber + '"]');
     await expect(persistedItem).toBeVisible();
-    await expect.poll(() => persistedItem.evaluate((input) => input.parentElement?.parentElement
-      ?.querySelector("small")?.textContent?.normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "").toLowerCase() || ""), { timeout: 15_000 })
-      .toContain("ja cadastrado");
+    try {
+      await expect.poll(() => persistedItem.evaluate((input) => input.parentElement?.parentElement
+        ?.querySelector("small")?.textContent?.normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "").toLowerCase() || ""), { timeout: 15_000 })
+        .toContain("ja cadastrado");
+    } catch {
+      await logSafeImportStatusDiagnostic(importPage.locator("#radarDetailsContent [data-radar-select-item]"), "after-import");
+      throw new Error("A importacao autenticada foi aceita, mas o estado persistido nao apareceu no detalhe.");
+    }
     await expect(persistedItem).toBeDisabled();
     await importCandidateCard.click();
     await expect(importPage.locator("#radarDetailsView")).toBeHidden();
