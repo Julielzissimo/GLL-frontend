@@ -3506,6 +3506,14 @@
         "supabase/migrations/20261202053500_radar_neon_target_ahead_reconciliation.sql",
         "neon/migrations/20261202_002_radar_created_at_alignment.sql"
       ]
+    },
+    {
+      "id": "RADAR-UBUNTU-002",
+      "backend_commits": [
+        "31f92fc7e36cc99f1d19efa2d74a560944d4fb12"
+      ],
+      "frontend_commits": [],
+      "migrations": []
     }
   ]
 }
