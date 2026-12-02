@@ -4,13 +4,23 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Auditoria somente leitura ou backfill com finalização"
+        description: "Auditoria, backfill antigo ou reconciliação seletiva"
         type: choice
         required: true
         default: audit
         options:
           - audit
           - backfill
+          - target-ahead-preview
+          - target-ahead-apply
+      apply_confirmation:
+        description: "Confirmação adicional para aplicar a reconciliação seletiva"
+        type: choice
+        required: true
+        default: CANCELAR
+        options:
+          - CANCELAR
+          - APPLY_HOMOLOG
   # O GitHub só permite workflow_dispatch quando o arquivo existe na branch padrão.
   # O gatilho por push permanece restrito a homolog e exige um marcador explícito.
   push:
@@ -31,11 +41,10 @@ jobs:
     if: >-
       github.ref_name == 'homolog' &&
       (
-        github.event_name == 'workflow_dispatch' ||
-        (
-          github.event_name == 'push' &&
-          contains(github.event.head_commit.message, '[RADAR_NEON_BACKFILL]')
-        )
+        (github.event_name == 'workflow_dispatch' &&
+          (inputs.operation == 'audit' || inputs.operation == 'backfill')) ||
+        (github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[RADAR_NEON_BACKFILL]'))
       )
     runs-on: ubuntu-latest
     environment: homolog
@@ -65,3 +74,18 @@ jobs:
           assert any(item.get('id') == 'ISSUE-601' for item in manifest.get('items', [])), 'ISSUE-601 não está no manifesto'
           PY
           node scripts/backfill_radar_neon_homolog.mjs
+  reconcile:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_name == 'homolog' &&
+      (
+        inputs.operation == 'target-ahead-preview' ||
+        (inputs.operation == 'target-ahead-apply' &&
+          inputs.apply_confirmation == 'APPLY_HOMOLOG')
+      )
+    uses: ./.github/workflows/reconcile-radar-neon-homolog.yml
+    with:
+      confirm_environment: HOMOLOG
+      mode: ${{ inputs.operation == 'target-ahead-apply' && 'apply' || 'preview' }}
+      apply_confirmation: ${{ inputs.apply_confirmation }}
+    secrets: inherit

@@ -27,6 +27,17 @@ on:
           - CANCELAR
           - APPLY_HOMOLOG
         default: CANCELAR
+  workflow_call:
+    inputs:
+      confirm_environment:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+      apply_confirmation:
+        required: true
+        type: string
 
 permissions:
   contents: read
