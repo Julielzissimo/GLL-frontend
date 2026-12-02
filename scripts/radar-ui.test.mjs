@@ -184,6 +184,12 @@ test("a confirmação do Radar permite escolher até quatro documentos e anexá-
   assert.match(detailsFeature, /function renderImportDocumentSelection()/u);
   assert.match(detailsFeature, /Há \$\{documents\.length\.toLocaleString\("pt-BR"\)\} documentos disponíveis/u);
   assert.match(detailsFeature, /data-radar-import-document=/u);
+  const pendingDocumentSelection = detailsFeature.match(/if \(documentsPending\) \{([\s\S]*?)\n    \}/u)?.[1];
+  assert.ok(pendingDocumentSelection, "documentos pendentes continuam com feedback próprio");
+  assert.match(pendingDocumentSelection, /state\.selectedImportDocumentIds = new Set\(\)/u);
+  assert.match(pendingDocumentSelection, /confirmButton\.disabled = state\.importing \|\| state\.loading/u);
+  assert.doesNotMatch(pendingDocumentSelection, /confirmButton\.disabled = true/u);
+  assert.match(pendingDocumentSelection, /sem anexos/u);
   assert.match(detailsFeature, /imports\.attachDocuments\(procurementId, selectedDocumentIds\)/u);
   assert.match(importFeature, /function normalizeSelectedRadarDocumentIds/u);
   assert.match(importFeature, /selectedDocumentIds = normalizeSelectedRadarDocumentIds/u);
