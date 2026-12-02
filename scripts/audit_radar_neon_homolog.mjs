@@ -75,7 +75,10 @@ for (const check of audit.checks) {
       + `hash_engine_confirmado=${diagnostics.neonEnginePayloadMatchesRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
       + `atualização_fonte_Neon_não_mais_antiga=${diagnostics.neonSourceFreshnessNotOlderRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
       + `watermark_sincronização_Neon_não_mais_antigo=${diagnostics.neonSyncWatermarkNotOlderRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
-      + `numero_compra_confere_com_sequência=${diagnostics.neonNumeroCompraMatchesSequenceRows ?? "n/d"}/${diagnostics.diagnosedRows}.\n`,
+      + `sequencial_confere_com_identificador_oficial=${diagnostics.neonSequenceMatchesOfficialControlRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `classificação_manual_preservada=${diagnostics.neonManualClassificationPreservedRows ?? "n/d"}/${diagnostics.neonManualClassificationRows ?? "n/d"}; `
+      + `divergências_core_seguras=${diagnostics.neonTargetAheadCoreSafeRows ?? "n/d"}/${diagnostics.diagnosedRows}; `
+      + `divergências_core_seguras_com_watermark=${diagnostics.neonTargetAheadCoreSafeWithWatermarkRows ?? "n/d"}/${diagnostics.diagnosedRows}.\n`,
     );
   }
   if (check.collection === "item_sync" && check.contentMismatches > 0) {

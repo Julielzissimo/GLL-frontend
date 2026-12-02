@@ -89,7 +89,11 @@ test("reconciliation diagnostics expose only safe collection counts", () => {
     neonEnginePayloadMatchesRows: null,
     neonSourceFreshnessNotOlderRows: null,
     neonSyncWatermarkNotOlderRows: null,
-    neonNumeroCompraMatchesSequenceRows: null,
+    neonSequenceMatchesOfficialControlRows: null,
+    neonManualClassificationRows: null,
+    neonManualClassificationPreservedRows: null,
+    neonTargetAheadCoreSafeRows: null,
+    neonTargetAheadCoreSafeWithWatermarkRows: null,
     stableDuringReconciliation: false,
   });
   assert.equal(radarBackfillReconciliationDiagnostics({
@@ -136,7 +140,11 @@ test("tender diagnostics expose aggregate engine identity and freshness evidence
         neonEnginePayloadMatchesRows: 2,
         neonSourceFreshnessNotOlderRows: 2,
         neonSyncWatermarkNotOlderRows: 1,
-        neonNumeroCompraMatchesSequenceRows: 2,
+        neonSequenceMatchesOfficialControlRows: 2,
+        neonManualClassificationRows: 0,
+        neonManualClassificationPreservedRows: 0,
+        neonTargetAheadCoreSafeRows: 2,
+        neonTargetAheadCoreSafeWithWatermarkRows: 1,
       },
     },
   });
@@ -146,7 +154,11 @@ test("tender diagnostics expose aggregate engine identity and freshness evidence
   assert.equal(diagnostics.neonEnginePayloadMatchesRows, 2);
   assert.equal(diagnostics.neonSourceFreshnessNotOlderRows, 2);
   assert.equal(diagnostics.neonSyncWatermarkNotOlderRows, 1);
-  assert.equal(diagnostics.neonNumeroCompraMatchesSequenceRows, 2);
+  assert.equal(diagnostics.neonSequenceMatchesOfficialControlRows, 2);
+  assert.equal(diagnostics.neonManualClassificationRows, 0);
+  assert.equal(diagnostics.neonManualClassificationPreservedRows, 0);
+  assert.equal(diagnostics.neonTargetAheadCoreSafeRows, 2);
+  assert.equal(diagnostics.neonTargetAheadCoreSafeWithWatermarkRows, 1);
   assert.equal(JSON.stringify(diagnostics).includes("numero_controle_pncp"), false);
   assert.equal(JSON.stringify(diagnostics).includes("sourceValue"), false);
 });
