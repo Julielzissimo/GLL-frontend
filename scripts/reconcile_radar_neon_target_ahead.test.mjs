@@ -115,6 +115,14 @@ test("the mutation workflow is bound to Homolog and requires a second apply conf
   assert.match(workflow, /GLL_E2E_EMAIL: \$\{\{ secrets\.GLL_E2E_EMAIL \}\}/u);
   assert.match(workflow, /GLL_E2E_PASSWORD: \$\{\{ secrets\.GLL_E2E_PASSWORD \}\}/u);
   assert.doesNotMatch(workflow.toLowerCase(), /production/u);
+  assert.match(workflow, /workflow_call:/u);
+
+  const dispatcher = await readFile(new URL("../.github/workflows/backfill-neon-homolog.yml", import.meta.url), "utf8");
+  assert.match(dispatcher, /target-ahead-preview/u);
+  assert.match(dispatcher, /target-ahead-apply/u);
+  assert.match(dispatcher, /inputs\.apply_confirmation == 'APPLY_HOMOLOG'/u);
+  assert.match(dispatcher, /uses: \.\/\.github\/workflows\/reconcile-radar-neon-homolog\.yml/u);
+  assert.match(dispatcher, /secrets: inherit/u);
   const runner = await readFile(new URL("./reconcile_radar_neon_target_ahead.mjs", import.meta.url), "utf8");
   assert.match(runner, /runRadarNeonBackfill\("homolog", session\.headers\.authorization\)/u);
 });
