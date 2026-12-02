@@ -4,10 +4,33 @@ import test from "node:test";
 import {
   isRadarBackfillFinalized,
   radarBackfillReconciliationDiagnostics,
+  radarNeonCollectionsMissingCoverage,
   reconcileRadarCollection,
   reconcileRadarCollections,
   unverifiedRadarCollections,
 } from "./backfill_radar_neon_homolog.mjs";
+
+test("selective readiness skips broad writes only when every Neon collection already covers its source", () => {
+  const collections = ["modalities", "states", "municipalities", "platforms", "domains", "tenders", "item_sync", "items", "coverage"];
+  const checks = collections.map((collection) => ({
+    collection,
+    sourceCount: 10,
+    neonCount: 12,
+    neonCountAtLeastSourceCount: true,
+  }));
+
+  assert.deepEqual(radarNeonCollectionsMissingCoverage(checks), []);
+  assert.deepEqual(radarNeonCollectionsMissingCoverage(checks.slice(1)), collections);
+  assert.deepEqual(radarNeonCollectionsMissingCoverage(
+    checks.map((check, index) => index === 1 ? { ...check, collection: "modalities" } : check),
+  ), collections);
+  assert.deepEqual(radarNeonCollectionsMissingCoverage(
+    checks.map((check) => check.collection === "tenders" ? { ...check, neonCount: 9 } : check),
+  ), ["tenders"]);
+  assert.deepEqual(radarNeonCollectionsMissingCoverage(
+    checks.map((check) => check.collection === "items" ? { ...check, neonCountAtLeastSourceCount: false } : check),
+  ), ["items"]);
+});
 
 function withPageProof(body, page) {
   return {

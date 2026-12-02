@@ -309,6 +309,25 @@ function isNonnegativeSafeInteger(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+export function radarNeonCollectionsMissingCoverage(checks, collections = COLLECTIONS) {
+  if (!Array.isArray(checks) || checks.length !== collections.length) return [...collections];
+  const byCollection = new Map();
+  for (const check of checks) {
+    if (!check || typeof check !== "object" || Array.isArray(check)
+      || typeof check.collection !== "string" || !collections.includes(check.collection)
+      || byCollection.has(check.collection)) return [...collections];
+    byCollection.set(check.collection, check);
+  }
+  return collections.filter((collection) => {
+    const check = byCollection.get(collection);
+    return !check
+      || !isNonnegativeSafeInteger(check.sourceCount)
+      || !isNonnegativeSafeInteger(check.neonCount)
+      || check.neonCount < check.sourceCount
+      || check.neonCountAtLeastSourceCount !== true;
+  });
+}
+
 function hasNoRadarReconciliationDivergence(check) {
   return check?.stable === true
     && isNonnegativeSafeInteger(check.sourceCount)
@@ -534,7 +553,11 @@ export async function auditRadarNeonCollections(supabaseUrl, functionHeaders) {
   };
 }
 
-export async function runRadarNeonBackfill(environment, suppliedAuthorization = null) {
+export async function runRadarNeonBackfill(environment, suppliedAuthorization = null, options = {}) {
+  const skipSynchronization = options?.skipSynchronization === true;
+  if (skipSynchronization && environment !== "homolog") {
+    throw new Error("A validação seletiva sem sincronização está disponível somente em homologação.");
+  }
   const { supabaseUrl, publishableKey } = await readSupabaseConfig(environment);
   const headers = { apikey: publishableKey, "content-type": "application/json" };
   let functionHeaders = headers;
@@ -570,26 +593,48 @@ export async function runRadarNeonBackfill(environment, suppliedAuthorization = 
     label,
   );
 
-  for (const collection of COLLECTIONS) await syncCollection(collection, supabaseUrl, functionHeaders);
+  let preverifiedChecks = null;
+  if (skipSynchronization) {
+    preverifiedChecks = await Promise.all(
+      COLLECTIONS.map((collection) => verifyCollection(collection, supabaseUrl, functionHeaders)),
+    );
+    const incompleteCollections = radarNeonCollectionsMissingCoverage(preverifiedChecks);
+    if (incompleteCollections.length) {
+      throw new Error(
+        `A cobertura do Neon está incompleta em: ${incompleteCollections.join(", ")}; `
+        + "o backfill amplo não foi executado por esta operação seletiva.",
+      );
+    }
+    process.stdout.write("As coleções do Neon já cobrem a origem; a validação seguirá sem regravar os dados.\n");
+  } else {
+    for (const collection of COLLECTIONS) await syncCollection(collection, supabaseUrl, functionHeaders);
+  }
 
   let pendingCollections = COLLECTIONS;
   for (let round = 0; round <= MAX_FINALIZATION_RECONCILIATION_ROUNDS; round += 1) {
     if (round > 0) {
+      if (skipSynchronization) {
+        throw new Error(
+          `A reconciliação mudou em: ${pendingCollections.join(", ")}; `
+          + "o backfill amplo não foi repetido pelo caminho seletivo.",
+        );
+      }
       process.stdout.write(
         `Reconciliando coleções do Radar após novas alterações na origem: ${pendingCollections.join(", ")} (tentativa ${round}/${MAX_FINALIZATION_RECONCILIATION_ROUNDS}).\n`,
       );
       for (const collection of pendingCollections) await syncCollection(collection, supabaseUrl, functionHeaders);
     }
 
-    const checks = await Promise.all(
+    const checks = preverifiedChecks ?? await Promise.all(
       COLLECTIONS.map((collection) => verifyCollection(collection, supabaseUrl, functionHeaders)),
     );
+    preverifiedChecks = null;
     pendingCollections = checks
       .filter((check) => check?.neonCountAtLeastSourceCount !== true)
       .map((check) => check.collection)
       .filter((collection) => COLLECTIONS.includes(collection));
     if (pendingCollections.length) {
-      if (round === MAX_FINALIZATION_RECONCILIATION_ROUNDS) {
+      if (skipSynchronization || round === MAX_FINALIZATION_RECONCILIATION_ROUNDS) {
         throw new Error(`A contagem do Neon continua incompleta em: ${pendingCollections.join(", ")}.`);
       }
       continue;
@@ -618,6 +663,12 @@ export async function runRadarNeonBackfill(environment, suppliedAuthorization = 
         );
       }
       if (pendingCollections.length) {
+        if (skipSynchronization) {
+          throw new Error(
+            `A reconciliação estrita segue pendente em: ${pendingCollections.join(", ")}; `
+            + "o backfill amplo não foi repetido pelo caminho seletivo.",
+          );
+        }
         if (round === MAX_FINALIZATION_RECONCILIATION_ROUNDS) {
           throw new Error(`A reconciliação continua pendente em: ${pendingCollections.join(", ")}.`);
         }
