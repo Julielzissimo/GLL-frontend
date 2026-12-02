@@ -6,6 +6,7 @@ import {
   formatRadarContractEstimatedValue,
   formatRadarItemMoney,
   mapRadarFavoriteMetadata,
+  radarDetailsInvocationErrorMessage,
   radarContractBudgetIsSecret,
   renderRadarPlatformEvidence,
   validatedOfficialPncpUrl,
@@ -13,6 +14,22 @@ import {
 } from "../web/radar-details.js";
 
 const procurementId = "88768080000170-1-000478/2026";
+
+test("apresenta indisponibilidade temporária explícita para falhas da origem do Radar", () => {
+  assert.equal(
+    radarDetailsInvocationErrorMessage("details", {
+      status: "unavailable",
+      errorCode: "RADAR_API_CIRCUIT_OPEN",
+      message: "O Radar está temporariamente indisponível. Tente novamente em instantes.",
+    },
+    503),
+    "O Radar está temporariamente indisponível. Tente novamente em instantes.",
+  );
+  assert.equal(
+    radarDetailsInvocationErrorMessage("details", { errorCode: "RADAR_API_TIMEOUT" }),
+    "O Radar está temporariamente indisponível. Tente novamente em instantes.",
+  );
+});
 
 function createSupabaseMock({ initialFavorites = {}, userId = "user-a", metadata = [] } = {}) {
   const favorites = new Map(Object.entries(initialFavorites).map(([owner, ids]) => [owner, new Set(ids)]));
