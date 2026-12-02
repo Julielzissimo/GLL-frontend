@@ -37,6 +37,18 @@ function dateValue(value, formatter = dateTimeFormatter) {
   return Number.isNaN(date.getTime()) ? "Não informado" : formatter.format(date);
 }
 
+export function radarDetailsInvocationErrorMessage(action, responseBody, status = 0) {
+  if (typeof responseBody?.error === "string" && responseBody.error.trim()) return responseBody.error;
+  if (typeof responseBody?.message === "string" && responseBody.message.trim()) return responseBody.message;
+  const errorCode = typeof responseBody?.errorCode === "string" ? responseBody.errorCode : "";
+  if (status === 503 || /^RADAR_(?:API|UBUNTU)_/u.test(errorCode)) {
+    return "O Radar está temporariamente indisponível. Tente novamente em instantes.";
+  }
+  return action === "sync-status"
+    ? "Não foi possível consultar o estado dos itens no Radar."
+    : "Não foi possível consultar os detalhes do edital no Radar.";
+}
+
 function platformStatusLabel(status) {
   if (status === "identified") return "Identificada";
   if (status === "unidentified") return "Não identificada";
@@ -961,10 +973,8 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
     if (error) {
       let responseBody = null;
       try { responseBody = await error.context?.json?.(); } catch { /* Response bodies may already be consumed. */ }
-      const fallbackMessage = action === "sync-status"
-        ? "Não foi possível consultar o estado dos itens no Radar."
-        : "Não foi possível consultar os detalhes do edital no Radar.";
-      throw new Error(responseBody?.error || fallbackMessage);
+      const status = Number(error?.status || error?.context?.status || 0) || 0;
+      throw new Error(radarDetailsInvocationErrorMessage(action, responseBody, status));
     }
     return data;
   }
