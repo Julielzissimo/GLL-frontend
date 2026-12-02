@@ -287,7 +287,21 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
     differingFieldCounts: {},
     neonRevisionHigherRows: 0,
     neonUpdatedAtLaterRows: 0,
+    neonEngineIdentityMatchesRows: 0,
+    neonEngineRevisionMatchesRows: 0,
+    neonEnginePayloadMatchesRows: 0,
+    neonSourceFreshnessNotOlderRows: 0,
+    neonSyncWatermarkNotOlderRows: 0,
+    neonNumeroCompraMatchesSequenceRows: 0,
   };
+  const tenderEvidenceFields = [
+    "neonEngineIdentityMatchesRows",
+    "neonEngineRevisionMatchesRows",
+    "neonEnginePayloadMatchesRows",
+    "neonSourceFreshnessNotOlderRows",
+    "neonSyncWatermarkNotOlderRows",
+    "neonNumeroCompraMatchesSequenceRows",
+  ];
   const pageDigests = [];
   const proofs = [];
 
@@ -330,6 +344,12 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
       const pageUpdatedLaterRows = isNonnegativeSafeInteger(pageSummary?.neonUpdatedAtLaterRows)
         ? pageSummary.neonUpdatedAtLaterRows
         : null;
+      const pageTenderEvidence = Object.fromEntries(tenderEvidenceFields.map((field) => [
+        field,
+        isNonnegativeSafeInteger(pageSummary?.[field]) ? pageSummary[field] : null,
+      ]));
+      const validPageTenderEvidence = collection !== "tenders"
+        || Object.values(pageTenderEvidence).every((rows) => rows !== null && rows <= pageDiagnosedRows);
       const fieldCounts = pageSummary?.differingFieldCounts;
       const validFieldCounts = fieldCounts && typeof fieldCounts === "object" && !Array.isArray(fieldCounts)
         && Object.entries(fieldCounts).every(([field, rows]) => /^[a-z][a-z0-9_]{0,63}$/u.test(field)
@@ -337,12 +357,16 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
       if (page.mismatchDiagnosticsAvailable !== true || pageDiagnosedRows !== page.contentMismatches
         || pageRevisionHigherRows === null || pageRevisionHigherRows > pageDiagnosedRows
         || pageUpdatedLaterRows === null || pageUpdatedLaterRows > pageDiagnosedRows
+        || !validPageTenderEvidence
         || !validFieldCounts) {
         mismatchDiagnosticsAvailable = false;
       } else {
         mismatchFieldSummary.diagnosedRows += pageDiagnosedRows;
         mismatchFieldSummary.neonRevisionHigherRows += pageRevisionHigherRows;
         mismatchFieldSummary.neonUpdatedAtLaterRows += pageUpdatedLaterRows;
+        if (collection === "tenders") {
+          for (const field of tenderEvidenceFields) mismatchFieldSummary[field] += pageTenderEvidence[field];
+        }
         for (const [field, rows] of Object.entries(fieldCounts)) {
           mismatchFieldSummary.differingFieldCounts[field] =
             (mismatchFieldSummary.differingFieldCounts[field] ?? 0) + rows;
