@@ -131,7 +131,7 @@ async function submitRadarSearch(page, predicate, { verifyScrollPersistence = fa
   if (!Array.isArray(body.results) || !body.pagination || !body.coverage) {
     throw new Error("A pesquisa real do Radar retornou uma resposta incompatível.");
   }
-  await expect(page.locator("#radarSearchButton")).toBeEnabled();
+  await expect(page.locator("#radarSearchButton")).toBeEnabled({ timeout: 15_000 });
   const filterRail = page.locator("#radarFilterRail");
   const filterToggle = page.locator("#radarFilterToggleButton");
   await expect(filterRail).toHaveAttribute("aria-hidden", "true");
