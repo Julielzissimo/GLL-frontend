@@ -465,8 +465,9 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
     const documentsPending = documentsFallbackEnabled
       && (!documentsState || ["not_loaded", "pending"].includes(documentsState.status));
     if (documentsPending) {
-      container.innerHTML = '<p class="radar-feedback" data-tone="info" role="status" aria-live="polite">Consultando os documentos do edital…</p>';
-      if (confirmButton) confirmButton.disabled = true;
+      state.selectedImportDocumentIds = new Set();
+      container.innerHTML = '<p class="radar-feedback" data-tone="info" role="status" aria-live="polite">Consultando os documentos do edital… Você pode continuar a importação sem anexos.</p>';
+      if (confirmButton) confirmButton.disabled = state.importing || state.loading;
       return;
     }
     if (confirmButton) confirmButton.disabled = state.importing || state.loading;
