@@ -59,6 +59,12 @@ test("backfill failure output includes complete, safe tender field counts", () =
         differingFieldCounts: { radar_engine_revision: 1, atualizado_em: 2, objeto_compra: 1 },
         neonRevisionHigherRows: 2,
         neonUpdatedAtLaterRows: 2,
+        neonEngineIdentityMatchesRows: 2,
+        neonEngineRevisionMatchesRows: 1,
+        neonEnginePayloadMatchesRows: 2,
+        neonSourceFreshnessNotOlderRows: 2,
+        neonSyncWatermarkNotOlderRows: 1,
+        neonNumeroCompraMatchesSequenceRows: 2,
       },
       sourceValue: "sensitive source data",
       targetValue: "sensitive target data",
@@ -72,6 +78,12 @@ test("backfill failure output includes complete, safe tender field counts", () =
   assert.equal(diagnostics.mismatchDiagnosticsAvailable, true);
   assert.equal(diagnostics.neonRevisionHigherRows, 2);
   assert.equal(diagnostics.neonUpdatedAtLaterRows, 2);
+  assert.equal(diagnostics.neonEngineIdentityMatchesRows, 2);
+  assert.equal(diagnostics.neonEngineRevisionMatchesRows, 1);
+  assert.equal(diagnostics.neonEnginePayloadMatchesRows, 2);
+  assert.equal(diagnostics.neonSourceFreshnessNotOlderRows, 2);
+  assert.equal(diagnostics.neonSyncWatermarkNotOlderRows, 1);
+  assert.equal(diagnostics.neonNumeroCompraMatchesSequenceRows, 2);
   assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);
   assert.equal(Object.hasOwn(diagnostics, "targetValue"), false);
   assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
@@ -115,6 +127,12 @@ test("read-only audit summarizes every tender mismatch by field and revision", (
       differingFieldCounts: { atualizado_em: 1000, numero_compra: 30, radar_engine_revision: 12 },
       neonRevisionHigherRows: 85,
       neonUpdatedAtLaterRows: 900,
+    neonEngineIdentityMatchesRows: 800,
+    neonEngineRevisionMatchesRows: 700,
+    neonEnginePayloadMatchesRows: 600,
+    neonSourceFreshnessNotOlderRows: 500,
+    neonSyncWatermarkNotOlderRows: 400,
+    neonNumeroCompraMatchesSequenceRows: 300,
     },
     numero_controle_pncp: "identifier",
     sourceValue: "sensitive data",
@@ -129,6 +147,12 @@ test("read-only audit summarizes every tender mismatch by field and revision", (
     neonRevisionNotHigherRows: 925,
     neonUpdatedAtLaterRows: 900,
     neonUpdatedAtNotLaterRows: 110,
+    neonEngineIdentityMatchesRows: 800,
+    neonEngineRevisionMatchesRows: 700,
+    neonEnginePayloadMatchesRows: 600,
+    neonSourceFreshnessNotOlderRows: 500,
+    neonSyncWatermarkNotOlderRows: 400,
+    neonNumeroCompraMatchesSequenceRows: 300,
   });
   assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
   assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);

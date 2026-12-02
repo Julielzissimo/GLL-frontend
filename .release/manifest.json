@@ -3464,7 +3464,9 @@
         "d39d8bdd647f337ad83177af9dc449bb718d74b1",
         "7e9f6f236b01eec44126e16c95f0b76e7d4bdd01",
         "cf5ee40b49d2400aa436c6eb24e02e434ceb7e69",
-        "da3184ea80386359fe5227f5fe8a010eb7e6d779"
+        "da3184ea80386359fe5227f5fe8a010eb7e6d779",
+        "a2e3d911638c2f215e0fefb096b6065a283509ec",
+        "4af60adfc4d59fd6b81480c2ab4204581a169fa9"
       ],
       "frontend_commits": [
         "6b0c8636df26840748ebba529417df4e062e9fce",
@@ -3475,11 +3477,12 @@
         "80f1aea8dbce112592b1c9ce833418779d880696",
         "37c610b809f4e8f06b2ea55ad5321b7ec40338fc",
         "802bf1c4f94cce6ed1125c216d617b5cef469381",
-        "c22045c4784c7997a6a5d3c644836126d2155c27"
+        "c22045c4784c7997a6a5d3c644836126d2155c27",
+        "76cc0356b2dd2b50b687d0f88d6d6c575f90b8eb"
       ],
       "migrations": [
         "supabase/migrations/20261201173348_radar_procurement_refs_for_neon.sql"
       ]
     }
   ]
-}
+}\n
