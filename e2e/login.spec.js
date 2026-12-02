@@ -197,7 +197,7 @@ async function submitRadarSearch(page, predicate, { verifyScrollPersistence = fa
   return { payload, body };
 }
 
-async function validateRadarSearchPage(page) {
+async function validateRadarSearchPage(page, runtime) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#navRadarSearchButton").click();
   await expect(page.locator("#radarSearchPage")).toBeVisible();
@@ -503,7 +503,6 @@ async function validateRadarSearchPage(page) {
           return inputs.some(isImported) || inputs.some((input) => !input.disabled);
         }), { timeout: 12_000 }).toBe(true);
       } catch {
-        await logSafeImportStatusDiagnostic(itemSelection, "before-import");
         throw new Error("O estado de importacao do edital nao ficou disponivel para o teste.");
       }
       const publishedItems = await page.locator("#radarDetailsContent [data-radar-select-item]").count();
@@ -877,7 +876,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       return;
     }
 
-    await validateRadarSearchPage(page);
+    await validateRadarSearchPage(page, runtime);
     await expect(page.locator("#editOwnProfileFooterButton")).toHaveCount(0);
     await expect(page.locator(".topbar-actions > #logoutButton")).toHaveCount(0);
     await page.locator("#profileMenuButton").click();
