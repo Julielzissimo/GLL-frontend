@@ -124,5 +124,5 @@ test("the mutation workflow is bound to Homolog and requires a second apply conf
   assert.match(dispatcher, /uses: \.\/\.github\/workflows\/reconcile-radar-neon-homolog\.yml/u);
   assert.match(dispatcher, /secrets: inherit/u);
   const runner = await readFile(new URL("./reconcile_radar_neon_target_ahead.mjs", import.meta.url), "utf8");
-  assert.match(runner, /runRadarNeonBackfill\("homolog", session\.headers\.authorization\)/u);
+  assert.match(runner, /runRadarNeonBackfill\("homolog", session\.headers\.authorization, \{ skipSynchronization: true \}\)/u);
 });

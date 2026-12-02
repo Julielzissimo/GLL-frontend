@@ -132,7 +132,7 @@ export async function runTargetAheadReconciliation(mode) {
       throw new Error("A origem e o Neon divergiram durante a execução; a prontidão não será confirmada.");
     }
 
-    await runRadarNeonBackfill("homolog", session.headers.authorization);
+    await runRadarNeonBackfill("homolog", session.headers.authorization, { skipSynchronization: true });
     process.stdout.write("Reconciliação estável e readiness do Neon confirmadas; a leitura continua no Supabase.\n");
     return { preview, applied, readiness: "confirmed", readSource: "supabase" };
   } finally {
