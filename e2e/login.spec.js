@@ -296,7 +296,7 @@ async function validateRadarSearchPage(page) {
   await expect(page.locator("#radarTagList li")).toHaveCount(1);
   const simple = await submitRadarSearch(page, (payload) => payload.tags?.length === 1 && payload.proposalReceiptState === "open", { verifyScrollPersistence: true });
   const searchCatalogSource = simple.body.metadata?.catalogSource;
-  if (!["homolog", "production"].includes(searchCatalogSource)) {
+  if (!["homolog", "production", "ubuntu"].includes(searchCatalogSource)) {
     throw new Error("A pesquisa do Radar não identificou se os resultados vieram de homologação ou produção.");
   }
   if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "production" && searchCatalogSource !== "production") {
@@ -439,7 +439,8 @@ async function validateRadarSearchPage(page) {
   await expect(detailsPage.locator("#radarListView")).toBeVisible();
   await expect(resultCard.locator("[data-radar-favorite]")).toHaveAttribute("aria-pressed", favoriteBeforeDetails);
   await detailsPage.close();
-  if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
+  // The production read bridge is read-only; item imports need the homolog or Ubuntu catalog.
+  if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog" && searchCatalogSource !== "production") {
     const importCandidates = [...new Set([
       numberControlPncp,
       knownProcurement.numberControlPncp,
@@ -477,7 +478,7 @@ async function validateRadarSearchPage(page) {
         await returnToRadarResults(candidateCard);
         continue;
       }
-      if (candidateDetails.catalogSource !== "homolog") {
+      if (!["homolog", "ubuntu"].includes(candidateDetails.catalogSource)) {
         otherCatalogCount += 1;
         await returnToRadarResults(candidateCard);
         continue;
