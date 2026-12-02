@@ -68,7 +68,11 @@ export function radarBackfillReconciliationDiagnostics(error) {
   const neonEnginePayloadMatchesRows = count(rawSummary?.neonEnginePayloadMatchesRows);
   const neonSourceFreshnessNotOlderRows = count(rawSummary?.neonSourceFreshnessNotOlderRows);
   const neonSyncWatermarkNotOlderRows = count(rawSummary?.neonSyncWatermarkNotOlderRows);
-  const neonNumeroCompraMatchesSequenceRows = count(rawSummary?.neonNumeroCompraMatchesSequenceRows);
+  const neonSequenceMatchesOfficialControlRows = count(rawSummary?.neonSequenceMatchesOfficialControlRows);
+  const neonManualClassificationRows = count(rawSummary?.neonManualClassificationRows);
+  const neonManualClassificationPreservedRows = count(rawSummary?.neonManualClassificationPreservedRows);
+  const neonTargetAheadCoreSafeRows = count(rawSummary?.neonTargetAheadCoreSafeRows);
+  const neonTargetAheadCoreSafeWithWatermarkRows = count(rawSummary?.neonTargetAheadCoreSafeWithWatermarkRows);
   const mismatchDiagnosticsComplete = payload.mismatchDiagnosticsAvailable === true
     && contentMismatches !== null
     && contentMismatches > 0
@@ -76,7 +80,24 @@ export function radarBackfillReconciliationDiagnostics(error) {
     && fieldCountsValid
     && (payload.collection !== "tenders"
       || (neonRevisionHigherRows !== null && neonRevisionHigherRows <= diagnosedRows))
-    && neonUpdatedAtLaterRows !== null && neonUpdatedAtLaterRows <= diagnosedRows;
+    && neonUpdatedAtLaterRows !== null && neonUpdatedAtLaterRows <= diagnosedRows
+    && (payload.collection !== "tenders"
+      || [
+        neonEngineIdentityMatchesRows,
+        neonEngineRevisionMatchesRows,
+        neonEnginePayloadMatchesRows,
+        neonSourceFreshnessNotOlderRows,
+        neonSyncWatermarkNotOlderRows,
+        neonSequenceMatchesOfficialControlRows,
+        neonManualClassificationRows,
+        neonManualClassificationPreservedRows,
+        neonTargetAheadCoreSafeRows,
+        neonTargetAheadCoreSafeWithWatermarkRows,
+      ].every((rows) => rows !== null && rows <= diagnosedRows))
+    && (payload.collection !== "tenders"
+      || (neonManualClassificationRows !== null
+        && neonManualClassificationPreservedRows !== null
+        && neonManualClassificationPreservedRows <= neonManualClassificationRows));
   return {
     collection: payload.collection,
     sourceCount: count(payload.sourceCount),
@@ -116,9 +137,29 @@ export function radarBackfillReconciliationDiagnostics(error) {
         && neonSyncWatermarkNotOlderRows !== null && neonSyncWatermarkNotOlderRows <= diagnosedRows
       ? neonSyncWatermarkNotOlderRows
       : null,
-    neonNumeroCompraMatchesSequenceRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
-        && neonNumeroCompraMatchesSequenceRows !== null && neonNumeroCompraMatchesSequenceRows <= diagnosedRows
-      ? neonNumeroCompraMatchesSequenceRows
+    neonSequenceMatchesOfficialControlRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonSequenceMatchesOfficialControlRows !== null
+        && neonSequenceMatchesOfficialControlRows <= diagnosedRows
+      ? neonSequenceMatchesOfficialControlRows
+      : null,
+    neonManualClassificationRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonManualClassificationRows !== null && neonManualClassificationRows <= diagnosedRows
+      ? neonManualClassificationRows
+      : null,
+    neonManualClassificationPreservedRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonManualClassificationPreservedRows !== null
+        && neonManualClassificationRows !== null
+        && neonManualClassificationPreservedRows <= neonManualClassificationRows
+      ? neonManualClassificationPreservedRows
+      : null,
+    neonTargetAheadCoreSafeRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonTargetAheadCoreSafeRows !== null && neonTargetAheadCoreSafeRows <= diagnosedRows
+      ? neonTargetAheadCoreSafeRows
+      : null,
+    neonTargetAheadCoreSafeWithWatermarkRows: mismatchDiagnosticsComplete && payload.collection === "tenders"
+        && neonTargetAheadCoreSafeWithWatermarkRows !== null
+        && neonTargetAheadCoreSafeWithWatermarkRows <= diagnosedRows
+      ? neonTargetAheadCoreSafeWithWatermarkRows
       : null,
     stableDuringReconciliation: typeof payload.stableDuringReconciliation === "boolean"
       ? payload.stableDuringReconciliation
@@ -147,7 +188,11 @@ export function radarAuditTenderMismatchDiagnostics(check) {
     neonEnginePayloadMatchesRows: summary.neonEnginePayloadMatchesRows,
     neonSourceFreshnessNotOlderRows: summary.neonSourceFreshnessNotOlderRows,
     neonSyncWatermarkNotOlderRows: summary.neonSyncWatermarkNotOlderRows,
-    neonNumeroCompraMatchesSequenceRows: summary.neonNumeroCompraMatchesSequenceRows,
+    neonSequenceMatchesOfficialControlRows: summary.neonSequenceMatchesOfficialControlRows,
+    neonManualClassificationRows: summary.neonManualClassificationRows,
+    neonManualClassificationPreservedRows: summary.neonManualClassificationPreservedRows,
+    neonTargetAheadCoreSafeRows: summary.neonTargetAheadCoreSafeRows,
+    neonTargetAheadCoreSafeWithWatermarkRows: summary.neonTargetAheadCoreSafeWithWatermarkRows,
   };
 }
 
@@ -292,7 +337,11 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
     neonEnginePayloadMatchesRows: 0,
     neonSourceFreshnessNotOlderRows: 0,
     neonSyncWatermarkNotOlderRows: 0,
-    neonNumeroCompraMatchesSequenceRows: 0,
+    neonSequenceMatchesOfficialControlRows: 0,
+    neonManualClassificationRows: 0,
+    neonManualClassificationPreservedRows: 0,
+    neonTargetAheadCoreSafeRows: 0,
+    neonTargetAheadCoreSafeWithWatermarkRows: 0,
   };
   const tenderEvidenceFields = [
     "neonEngineIdentityMatchesRows",
@@ -300,7 +349,11 @@ async function scanRadarReconciliationPass(collection, request, runId, passNumbe
     "neonEnginePayloadMatchesRows",
     "neonSourceFreshnessNotOlderRows",
     "neonSyncWatermarkNotOlderRows",
-    "neonNumeroCompraMatchesSequenceRows",
+    "neonSequenceMatchesOfficialControlRows",
+    "neonManualClassificationRows",
+    "neonManualClassificationPreservedRows",
+    "neonTargetAheadCoreSafeRows",
+    "neonTargetAheadCoreSafeWithWatermarkRows",
   ];
   const pageDigests = [];
   const proofs = [];

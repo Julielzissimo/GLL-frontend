@@ -64,7 +64,11 @@ test("backfill failure output includes complete, safe tender field counts", () =
         neonEnginePayloadMatchesRows: 2,
         neonSourceFreshnessNotOlderRows: 2,
         neonSyncWatermarkNotOlderRows: 1,
-        neonNumeroCompraMatchesSequenceRows: 2,
+        neonSequenceMatchesOfficialControlRows: 2,
+        neonManualClassificationRows: 1,
+        neonManualClassificationPreservedRows: 1,
+        neonTargetAheadCoreSafeRows: 1,
+        neonTargetAheadCoreSafeWithWatermarkRows: 1,
       },
       sourceValue: "sensitive source data",
       targetValue: "sensitive target data",
@@ -83,7 +87,11 @@ test("backfill failure output includes complete, safe tender field counts", () =
   assert.equal(diagnostics.neonEnginePayloadMatchesRows, 2);
   assert.equal(diagnostics.neonSourceFreshnessNotOlderRows, 2);
   assert.equal(diagnostics.neonSyncWatermarkNotOlderRows, 1);
-  assert.equal(diagnostics.neonNumeroCompraMatchesSequenceRows, 2);
+  assert.equal(diagnostics.neonSequenceMatchesOfficialControlRows, 2);
+  assert.equal(diagnostics.neonManualClassificationRows, 1);
+  assert.equal(diagnostics.neonManualClassificationPreservedRows, 1);
+  assert.equal(diagnostics.neonTargetAheadCoreSafeRows, 1);
+  assert.equal(diagnostics.neonTargetAheadCoreSafeWithWatermarkRows, 1);
   assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);
   assert.equal(Object.hasOwn(diagnostics, "targetValue"), false);
   assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
@@ -132,7 +140,11 @@ test("read-only audit summarizes every tender mismatch by field and revision", (
     neonEnginePayloadMatchesRows: 600,
     neonSourceFreshnessNotOlderRows: 500,
     neonSyncWatermarkNotOlderRows: 400,
-    neonNumeroCompraMatchesSequenceRows: 300,
+    neonSequenceMatchesOfficialControlRows: 300,
+    neonManualClassificationRows: 260,
+    neonManualClassificationPreservedRows: 250,
+    neonTargetAheadCoreSafeRows: 200,
+    neonTargetAheadCoreSafeWithWatermarkRows: 180,
     },
     numero_controle_pncp: "identifier",
     sourceValue: "sensitive data",
@@ -152,7 +164,11 @@ test("read-only audit summarizes every tender mismatch by field and revision", (
     neonEnginePayloadMatchesRows: 600,
     neonSourceFreshnessNotOlderRows: 500,
     neonSyncWatermarkNotOlderRows: 400,
-    neonNumeroCompraMatchesSequenceRows: 300,
+    neonSequenceMatchesOfficialControlRows: 300,
+    neonManualClassificationRows: 260,
+    neonManualClassificationPreservedRows: 250,
+    neonTargetAheadCoreSafeRows: 200,
+    neonTargetAheadCoreSafeWithWatermarkRows: 180,
   });
   assert.equal(Object.hasOwn(diagnostics, "numero_controle_pncp"), false);
   assert.equal(Object.hasOwn(diagnostics, "sourceValue"), false);
@@ -220,7 +236,11 @@ test("paged reconciliation aggregates every mismatch without retaining row keys"
           neonEnginePayloadMatchesRows: firstPage ? 2 : 0,
           neonSourceFreshnessNotOlderRows: firstPage ? 3 : 1,
           neonSyncWatermarkNotOlderRows: firstPage ? 2 : 1,
-          neonNumeroCompraMatchesSequenceRows: firstPage ? 1 : 1,
+          neonSequenceMatchesOfficialControlRows: firstPage ? 1 : 1,
+          neonManualClassificationRows: firstPage ? 2 : 1,
+          neonManualClassificationPreservedRows: firstPage ? 2 : 1,
+          neonTargetAheadCoreSafeRows: firstPage ? 1 : 0,
+          neonTargetAheadCoreSafeWithWatermarkRows: firstPage ? 1 : 0,
         },
       };
     }
@@ -239,7 +259,11 @@ test("paged reconciliation aggregates every mismatch without retaining row keys"
     neonEnginePayloadMatchesRows: 2,
     neonSourceFreshnessNotOlderRows: 4,
     neonSyncWatermarkNotOlderRows: 3,
-    neonNumeroCompraMatchesSequenceRows: 2,
+    neonSequenceMatchesOfficialControlRows: 2,
+    neonManualClassificationRows: 3,
+    neonManualClassificationPreservedRows: 3,
+    neonTargetAheadCoreSafeRows: 1,
+    neonTargetAheadCoreSafeWithWatermarkRows: 1,
   });
   assert.equal(JSON.stringify(result).includes("cursor-next"), false);
   assert.equal(requests.filter((body) => body.reconciliationPage).length, 2);
