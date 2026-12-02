@@ -3528,7 +3528,9 @@
         "ee4f353e31e3cfa253a9bbf72f4bc5b355372a75",
         "bdb8fe1fa3d6dc6fc4cef1853bb3e6b906862848"
       ],
-      "frontend_commits": [],
+      "frontend_commits": [
+        "498d96e5169f6c41492634b7ed61d7d7e0666db8"
+      ],
       "migrations": []
     }
   ]
