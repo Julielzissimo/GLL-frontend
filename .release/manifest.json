@@ -3494,7 +3494,8 @@
         "fd8e26a70cb2c725354e4f3c591c769b57fd3650",
         "c23399bb8429312f34ccad36f31268ea0c9c154d",
         "5bbcdd4c698cf7ff57a8294edda409034e656566",
-        "a4071ea27ea0bfad29a56dd74f19bc4ed1b47d7e"
+        "a4071ea27ea0bfad29a56dd74f19bc4ed1b47d7e",
+        "d64f40aa7651ca5126030540e6356d5702276d7f"
       ],
       "migrations": [
         "supabase/migrations/20261201173348_radar_procurement_refs_for_neon.sql",
