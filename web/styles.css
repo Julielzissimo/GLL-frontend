@@ -3577,6 +3577,18 @@ textarea[aria-invalid="true"]:focus {
   overflow-wrap: anywhere;
 }
 
+.bids-table .creator-tag {
+  min-width: max-content;
+}
+
+.bids-table .creator-tag.compact .creator-tag-copy {
+  display: grid;
+}
+
+.bids-table .creator-tag-copy > span {
+  white-space: nowrap;
+}
+
 .bids-table td:nth-child(4) {
   white-space: nowrap;
 }
