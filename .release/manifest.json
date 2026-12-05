@@ -3565,6 +3565,16 @@
         "0f782529cd7c62d6af060797861036e027d8aacb"
       ],
       "migrations": []
+    },
+    {
+      "id": "ISSUE-701",
+      "backend_commits": [
+        "efcacbae18a3bc4dc955f27425973ac2d0721228"
+      ],
+      "frontend_commits": [],
+      "migrations": [
+        "supabase/migrations/20261205135434_radar_engine_favorite_relevance.sql"
+      ]
     }
   ]
 }
