@@ -208,6 +208,84 @@ export function cashflowWithdrawalsForAccessibleBids(withdrawals, bids) {
     .filter((withdrawal) => accessibleBidIds.has(String(withdrawal.bid_id)));
 }
 
+export function cashflowParticipantSummary({ receipts, allocations, withdrawals, participants, bids } = {}) {
+  const accessibleBids = Array.isArray(bids) ? bids : [];
+  const accessibleBidIds = new Set(accessibleBids.map((bid) => String(bid.id)));
+  const activeReceipts = new Map((Array.isArray(receipts) ? receipts : [])
+    .filter((receipt) => !receipt.reversed_at && accessibleBidIds.has(String(receipt.bid_id)))
+    .map((receipt) => [String(receipt.id), receipt]));
+  const totalsByParticipant = new Map();
+  const totalsFor = (participantId) => {
+    const key = String(participantId);
+    if (!totalsByParticipant.has(key)) {
+      totalsByParticipant.set(key, { reservedCents: 0, withdrawnCents: 0, bids: new Map() });
+    }
+    return totalsByParticipant.get(key);
+  };
+  const bidTotalsFor = (participantTotals, bidId) => {
+    const key = String(bidId);
+    if (!participantTotals.bids.has(key)) {
+      participantTotals.bids.set(key, { reservedCents: 0, withdrawnCents: 0 });
+    }
+    return participantTotals.bids.get(key);
+  };
+
+  for (const allocation of Array.isArray(allocations) ? allocations : []) {
+    const receipt = activeReceipts.get(String(allocation.receipt_id));
+    if (!receipt) continue;
+    const participantTotals = totalsFor(allocation.participant_id);
+    const bidTotals = bidTotalsFor(participantTotals, receipt.bid_id);
+    const amountCents = parseMoneyToCents(allocation.amount);
+    participantTotals.reservedCents += amountCents;
+    bidTotals.reservedCents += amountCents;
+  }
+
+  for (const withdrawal of cashflowWithdrawalsForAccessibleBids(withdrawals, accessibleBids)) {
+    if (withdrawal.reversed_at) continue;
+    const participantTotals = totalsFor(withdrawal.participant_id);
+    const bidTotals = bidTotalsFor(participantTotals, withdrawal.bid_id);
+    const amountCents = parseMoneyToCents(withdrawal.amount);
+    participantTotals.withdrawnCents += amountCents;
+    bidTotals.withdrawnCents += amountCents;
+  }
+
+  const uniqueParticipants = new Map((Array.isArray(participants) ? participants : [])
+    .filter((participant) => participant?.id != null && participant.active && participant.party_type === "participant")
+    .map((participant) => [String(participant.id), participant]));
+
+  return [...uniqueParticipants.values()].flatMap((participant) => {
+    const participantTotals = totalsByParticipant.get(String(participant.id));
+    if (!participantTotals || (participantTotals.reservedCents <= 0 && participantTotals.withdrawnCents <= 0)) return [];
+    const withdrawalOptions = accessibleBids.flatMap((bid) => {
+      const bidId = String(bid.id);
+      const bidTotals = participantTotals.bids.get(bidId);
+      const availableCents = (bidTotals?.reservedCents || 0) - (bidTotals?.withdrawnCents || 0);
+      return availableCents > 0 ? [{ bidId, availableCents }] : [];
+    });
+    return [{
+      participant,
+      reservedCents: participantTotals.reservedCents,
+      withdrawnCents: participantTotals.withdrawnCents,
+      availableCents: participantTotals.reservedCents - participantTotals.withdrawnCents,
+      withdrawalOptions,
+    }];
+  });
+}
+
+export function resolveCashflowWithdrawal(rows, participantId, bidId, amountCents) {
+  const participantRow = (Array.isArray(rows) ? rows : [])
+    .find((row) => String(row.participant.id) === String(participantId));
+  const option = participantRow?.withdrawalOptions
+    .find((row) => String(row.bidId) === String(bidId));
+  const availableCents = option?.availableCents || 0;
+  const amount = Number(amountCents);
+  return {
+    valid: Boolean(option) && Number.isSafeInteger(amount) && amount > 0 && amount <= availableCents,
+    bidId: option?.bidId || null,
+    availableCents,
+  };
+}
+
 export async function submitCashflowOperation(runBusy, operation, message) {
   let completed = false;
   let result;
@@ -572,44 +650,27 @@ export function createCashflowFeature(options = {}) {
   }
 
   function participantRows() {
-    const activeReceipts = state.data.receipts.filter((row) => !row.reversed_at);
-    const receiptById = new Map(activeReceipts.map((row) => [String(row.id), row]));
-    const reserved = new Map();
-    for (const allocation of state.data.allocations) {
-      const receipt = receiptById.get(String(allocation.receipt_id));
-      if (!receipt) continue;
-      const key = `${receipt.bid_id}:${allocation.participant_id}`;
-      reserved.set(key, (reserved.get(key) || 0) + parseMoneyToCents(allocation.amount));
-    }
-    const withdrawn = new Map();
-    for (const withdrawal of state.data.withdrawals.filter((row) => !row.reversed_at)) {
-      const key = `${withdrawal.bid_id}:${withdrawal.participant_id}`;
-      withdrawn.set(key, (withdrawn.get(key) || 0) + parseMoneyToCents(withdrawal.amount));
-    }
-    const pairs = [];
-    for (const bid of accessibleBids()) {
-      for (const participant of activeParticipants()) {
-        const key = `${bid.id}:${participant.id}`;
-        const reservedCents = reserved.get(key) || 0;
-        const withdrawnCents = withdrawn.get(key) || 0;
-        if (reservedCents > 0 || withdrawnCents > 0) pairs.push({ bid, participant, reservedCents, withdrawnCents, availableCents: reservedCents - withdrawnCents });
-      }
-    }
-    return pairs;
+    return cashflowParticipantSummary({
+      receipts: state.data.receipts,
+      allocations: state.data.allocations,
+      withdrawals: state.data.withdrawals,
+      participants: activeParticipants(),
+      bids: accessibleBids(),
+    });
   }
 
   function participantTable() {
     const rows = participantRows();
-    const page = paginatedRows("participants", "Reservas por edital", rows);
+    const page = paginatedRows("participants", "Participantes", rows);
     const participantList = activeParticipants();
     const partyTools = isAdmin() ? `<div class="cashflow-toolbar-actions"><button type="button" class="primary-action" data-cf-action="new-participant">Novo participante</button></div>` : "";
-    const memberTable = participantList.length
-      ? `<div class="cashflow-table-wrap"><table class="cashflow-table"><thead><tr><th>Participante financeiro</th><th class="cashflow-number">Distribuição padrão</th><th>Edital</th><th class="cashflow-number">Reservado</th><th class="cashflow-number">Retirado</th><th class="cashflow-number">Disponível</th><th></th></tr></thead><tbody>${page.rows.map((row) => `<tr><td><strong>${escapeHtml(row.participant.name)}</strong></td><td class="cashflow-number">${row.participant.equal_share ? "Divisão igualitária" : `${Number(row.participant.default_share_percent || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`}</td><td>${escapeHtml(bidName(accessibleBids(), row.bid.id))}</td><td class="cashflow-number">${formatBrl(row.reservedCents)}</td><td class="cashflow-number">${formatBrl(row.withdrawnCents)}</td><td class="cashflow-number"><strong>${formatBrl(row.availableCents)}</strong></td><td>${isAdmin() && row.availableCents > 0 ? `<button type="button" class="text-action" data-cf-action="withdraw" data-bid="${escapeHtml(row.bid.id)}" data-party="${escapeHtml(row.participant.id)}">Registrar retirada</button>` : ""}</td></tr>`).join("")}</tbody></table></div>${page.pagination}`
-      : emptyState("Nenhuma reserva por edital", "Lucro só aparece depois do recebimento. Cadastre participantes financeiros para reconhecer reservas.");
+    const memberTable = page.rows.length
+      ? `<div class="cashflow-table-wrap"><table class="cashflow-table"><thead><tr><th>Participante financeiro</th><th class="cashflow-number">Distribuição padrão</th><th class="cashflow-number">Reservado</th><th class="cashflow-number">Retirado</th><th class="cashflow-number">Disponível</th><th></th></tr></thead><tbody>${page.rows.map((row) => `<tr><td><strong>${escapeHtml(row.participant.name)}</strong></td><td class="cashflow-number">${row.participant.equal_share ? "Divisão igualitária" : `${Number(row.participant.default_share_percent || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`}</td><td class="cashflow-number">${formatBrl(row.reservedCents)}</td><td class="cashflow-number">${formatBrl(row.withdrawnCents)}</td><td class="cashflow-number"><strong>${formatBrl(row.availableCents)}</strong></td><td>${isAdmin() && row.availableCents > 0 ? `<button type="button" class="text-action" data-cf-action="withdraw" data-party="${escapeHtml(row.participant.id)}">Registrar retirada</button>` : ""}</td></tr>`).join("")}</tbody></table></div>${page.pagination}`
+      : emptyState("Nenhum saldo para apresentar", "Após recebimentos e distribuições de lucro, os valores consolidados por participante aparecerão aqui.");
     const partiesTable = participantList.length
       ? `<div class="cashflow-party-list"><h3>Participantes financeiros cadastrados</h3>${participantList.map((party) => `<div class="cashflow-party-row"><span><strong>${escapeHtml(party.name)}</strong><small>${party.equal_share ? "Divisão igualitária" : `${Number(party.default_share_percent || 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% padrão`}</small></span>${isAdmin() ? `<button type="button" class="text-action" data-cf-action="edit-party" data-id="${escapeHtml(party.id)}">Editar</button>` : ""}</div>`).join("")}</div>`
       : emptyState("Cadastre os participantes financeiros", "As participações são configuráveis por organização. A distribuição de cada recebimento fica registrada por edital e não muda quando o padrão for atualizado.");
-    return `<div class="cashflow-section-heading"><div><h2>Distribuição do lucro</h2><p>Reserva, retirada e saldo disponível são acompanhados por participante e edital.</p></div>${partyTools}</div>${memberTable}${partiesTable}`;
+    return `<div class="cashflow-section-heading"><div><h2>Distribuição do lucro</h2><p>Reserva, retirada e saldo disponível são consolidados por participante nos editais acessíveis.</p></div>${partyTools}</div>${memberTable}${partiesTable}`;
   }
 
   function historyTable() {
@@ -1099,18 +1160,55 @@ export function createCashflowFeature(options = {}) {
       : "A reserva disponível permite pagar até " + formatBrl(limitCents) + " deste reembolso.";
   }
 
-  function withdrawalDrawer(bidId, participantId) {
-    const pair = participantRows().find((row) => String(row.bid.id) === String(bidId) && String(row.participant.id) === String(participantId));
-    if (!pair) return toast("Não há lucro disponível para retirada neste edital.", "error");
-    const body = `<div class="cashflow-callout"><strong>${escapeHtml(pair.participant.name)}</strong><span>${escapeHtml(bidName(accessibleBids(), bidId))} · disponível ${formatBrl(pair.availableCents)}</span></div>
-      <div class="cashflow-form-grid"><label class="cashflow-field">Valor da retirada (R$)<input name="amount" type="text" inputmode="decimal" value="${escapeHtml(amountAsInput(pair.availableCents))}" required /></label>
+  function updateWithdrawalLimit(resetAmount = true) {
+    const form = dialog.querySelector("#cashflowDrawerForm");
+    if (!form || state.drawerKind !== "withdrawal") return;
+    const participantId = String(form.dataset.participantId || "");
+    const bidId = String(form.elements.namedItem("bid_id")?.value || "");
+    const option = participantRows().find((row) => String(row.participant.id) === participantId)
+      ?.withdrawalOptions.find((row) => String(row.bidId) === bidId);
+    const summary = form.querySelector("[data-cf-withdrawal-summary]");
+    const amountInput = form.elements.namedItem("amount");
+    const submitButton = form.querySelector('[type="submit"]');
+
+    if (!option) {
+      if (summary) summary.textContent = "Não há saldo disponível neste edital.";
+      if (amountInput) {
+        amountInput.disabled = true;
+        amountInput.dataset.limitCents = "0";
+      }
+      if (submitButton) submitButton.disabled = true;
+      return;
+    }
+
+    if (summary) summary.textContent = `${bidName(accessibleBids(), option.bidId)} · disponível ${formatBrl(option.availableCents)}`;
+    if (amountInput) {
+      amountInput.disabled = false;
+      amountInput.dataset.limitCents = String(option.availableCents);
+      amountInput.setCustomValidity("");
+      if (resetAmount) amountInput.value = amountAsInput(option.availableCents);
+    }
+    if (submitButton) submitButton.disabled = option.availableCents <= 0 || state.saving;
+  }
+
+  function withdrawalDrawer(participantId) {
+    if (!isAdmin()) return;
+    const row = participantRows().find((item) => String(item.participant.id) === String(participantId));
+    const options = row?.withdrawalOptions || [];
+    if (!row || !options.length) return toast("Não há lucro disponível para retirada neste edital.", "error");
+    const selectedOption = options[0];
+    const bidField = options.length > 1
+      ? `<label class="cashflow-field cashflow-field-wide">Edital para retirada<select name="bid_id" required>${options.map((option) => `<option value="${escapeHtml(option.bidId)}" ${String(option.bidId) === String(selectedOption.bidId) ? "selected" : ""}>${escapeHtml(bidName(accessibleBids(), option.bidId))} · disponível ${escapeHtml(formatBrl(option.availableCents))}</option>`).join("")}</select></label>`
+      : `<input type="hidden" name="bid_id" value="${escapeHtml(selectedOption.bidId)}" />`;
+    const body = `<div class="cashflow-callout"><strong>${escapeHtml(row.participant.name)}</strong><span data-cf-withdrawal-summary aria-live="polite"></span></div>
+      <div class="cashflow-form-grid">${bidField}<label class="cashflow-field">Valor da retirada (R$)<input name="amount" type="text" inputmode="decimal" value="${escapeHtml(amountAsInput(selectedOption.availableCents))}" required /></label>
       <label class="cashflow-field">Data da retirada<input name="withdrawn_on" type="date" value="${dateInputValue()}" required /></label>
       <label class="cashflow-field">Forma de pagamento<select name="payment_method" required>${selectOptions(PAYMENT_METHODS, "pix")}</select></label>
       <label class="cashflow-field cashflow-field-wide">Observações<textarea name="notes" rows="2" maxlength="500"></textarea></label></div>
-      <p class="cashflow-inline-note">A retirada é debitada do lucro deste edital e reduz o caixa. Ela não altera despesas nem reembolsos.</p>`;
-    openDialog("Registrar retirada", "Retire somente o saldo de lucro disponível deste edital.", body, "Confirmar retirada", "withdrawal");
-    dialog.querySelector("form").dataset.bidId = String(bidId);
-    dialog.querySelector("form").dataset.participantId = String(participantId);
+      <p class="cashflow-inline-note">A retirada é debitada do lucro disponível no edital selecionado e reduz o caixa. Ela não altera despesas nem reembolsos.</p>`;
+    openDialog("Registrar retirada", "Retire somente o saldo de lucro disponível do edital selecionado.", body, "Confirmar retirada", "withdrawal");
+    dialog.querySelector("form").dataset.participantId = String(row.participant.id);
+    updateWithdrawalLimit(false);
   }
 
   function partyDrawer(party = null) {
@@ -1291,13 +1389,14 @@ export function createCashflowFeature(options = {}) {
     }
 
     if (state.drawerKind === "withdrawal") {
-      const bidId = String(form.dataset.bidId || "");
+      if (!isAdmin()) throw new Error("Somente Administradores podem registrar retiradas.");
+      const bidId = String(formData.get("bid_id") || "");
       const participantId = String(form.dataset.participantId || "");
-      const pair = participantRows().find((row) => String(row.bid.id) === bidId && String(row.participant.id) === participantId);
       const amountCents = parseAmount(formData.get("amount"), "Valor da retirada");
-      if (!pair || amountCents <= 0 || amountCents > pair.availableCents) throw new Error(`A retirada não pode superar ${formatBrl(pair?.availableCents || 0)} disponíveis neste edital.`);
+      const withdrawal = resolveCashflowWithdrawal(participantRows(), participantId, bidId, amountCents);
+      if (!withdrawal.valid) throw new Error(`A retirada não pode superar ${formatBrl(withdrawal.availableCents)} disponíveis neste edital.`);
       return state.service.recordWithdrawal({
-        bidId,
+        bidId: withdrawal.bidId,
         participantId,
         amountCents,
         withdrawnOn: String(formData.get("withdrawn_on") || ""),
@@ -1392,6 +1491,17 @@ export function createCashflowFeature(options = {}) {
         target.setCustomValidity("");
       }
     }
+    if (state.drawerKind === "withdrawal" && target.name === "amount") {
+      const limitCents = Number(target.dataset.limitCents);
+      try {
+        const amountCents = parseMoneyToCents(target.value);
+        target.setCustomValidity(amountCents > limitCents
+          ? "O valor supera o saldo disponível neste edital."
+          : "");
+      } catch {
+        target.setCustomValidity("");
+      }
+    }
     if (target.matches("[data-cf-cost], [data-cf-amount], [data-cf-reserve], [data-cf-allocation]")) target.dataset.touched = "true";
     if (target.matches("[data-cf-quantity], [data-cf-cost], [data-cf-cost-justification], [data-cf-amount], [data-cf-reserve], [data-cf-allocation]")) updateReceiptForm();
   }
@@ -1412,6 +1522,10 @@ export function createCashflowFeature(options = {}) {
     }
     if (state.drawerKind === "reimbursement" && target.name === "funding_source") {
       updateReimbursementPaymentLimit(true);
+      return;
+    }
+    if (state.drawerKind === "withdrawal" && target.name === "bid_id") {
+      updateWithdrawalLimit(true);
       return;
     }
     if (target.matches("[data-cf-line-check]")) {
@@ -1490,7 +1604,7 @@ export function createCashflowFeature(options = {}) {
         return undefined;
       }
       case "reimburse": return reimbursementDrawer(target.dataset.id);
-      case "withdraw": return withdrawalDrawer(target.dataset.bid, target.dataset.party);
+      case "withdraw": return isAdmin() ? withdrawalDrawer(target.dataset.party) : undefined;
       case "receipt-detail": return receiptDetail(target.dataset.id);
       case "reverse-receipt": return reverseReceiptDrawer(target.dataset.id);
       case "view-proof": return viewProof(target.dataset.path);
