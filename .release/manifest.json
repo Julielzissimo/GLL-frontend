@@ -3575,6 +3575,14 @@
       "migrations": [
         "supabase/migrations/20261205135434_radar_engine_favorite_relevance.sql"
       ]
+    },
+    {
+      "id": "FLUXO-CAIXA-PARTICIPANTES-001",
+      "backend_commits": [],
+      "frontend_commits": [
+        "6c59157b685002bb445b960f3c26ad6d107e3009"
+      ],
+      "migrations": []
     }
   ]
 }
