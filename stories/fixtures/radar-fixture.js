@@ -95,6 +95,11 @@ export async function mountRadarFixture(root, { role = 'Administrador', pending 
         return { data: { results, pagination: { page: body.page, pageSize: 50, totalCount: 100, hasMore: body.page < 2 }, coverage: { status: 'complete' }, metadata: { catalogSource } } };
       }
       if (name === 'radar-details') {
+        if (body.action === 'favorite-set') {
+          if (body.shouldFavorite) favorites.add(body.numberControlPncp);
+          else favorites.delete(body.numberControlPncp);
+          return { data: { status: 'available', numberControlPncp: body.numberControlPncp, favorite: Boolean(body.shouldFavorite) } };
+        }
         if (body.action === 'favorite-metadata') {
           return { data: { results: rows.filter((row) => body.ids.includes(row.numero_controle_pncp))
             .map((row) => ({ ...row, plataforma_nome: 'Portal de Compras Públicas' })) } };

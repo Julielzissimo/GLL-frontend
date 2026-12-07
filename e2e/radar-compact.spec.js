@@ -228,7 +228,7 @@ test('limite de 25 termos, remoção, Escape e limpeza preservam regras', async 
   await expect(page.locator('#radarMunicipality')).toBeDisabled();
 });
 
-test('documentos permitem nova consulta após erro e favoritos mantêm acesso ao PNCP', async ({ page }) => {
+test('documentos permitem nova consulta após erro', async ({ page }) => {
   const errors = await setup(page);
   await page.evaluate(() => window.fixture.failDocuments());
   await search(page);
@@ -239,11 +239,33 @@ test('documentos permitem nova consulta após erro e favoritos mantêm acesso ao
   await page.locator('[data-radar-documents-refresh]').click();
   await expect(page.locator('#radarCardDialog a')).toHaveAttribute('href', 'https://pncp.gov.br/documento-teste-1.pdf');
   await page.keyboard.press('Escape');
-  await page.locator('[data-radar-favorite]').first().click();
-  await expect(page.locator('[data-radar-favorite]').first()).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('favoritos sao exercitados em armazenamento ficticio isolado', async ({ page }) => {
+  const errors = await setup(page);
+  await search(page);
+  const firstFavorite = page.locator('.radar-result-card').first().locator('[data-radar-favorite]');
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'false');
+  await firstFavorite.click();
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
+  await openDetails(page);
+  const detailsFavorite = page.locator('#radarDetailsFavoriteButton');
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'true');
+  await detailsFavorite.click();
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'false');
+  await detailsFavorite.click();
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#radarDetailsBackButton').click();
+  await expect(page.locator('#radarListView')).toBeVisible();
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-radar-action="show-favorites"]').click();
   await expect(page.locator('.radar-result-card')).toHaveCount(1);
+  await expect(page.locator('[data-radar-favorite]').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('link', { name: 'PNCP', exact: true })).toHaveAttribute('href', 'https://pncp.gov.br/app/editais/00000000000000/2026/1');
+  await page.locator('[data-radar-favorite]').first().click();
+  await expect(page.locator('.radar-result-card')).toHaveCount(0);
+  await expect(page.locator('.radar-empty-state')).toContainText('Você ainda não tem favoritos');
   expect(errors).toEqual([]);
 });
 

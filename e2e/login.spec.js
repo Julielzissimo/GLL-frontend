@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { revokeLoginTestSession } from "./login-session-cleanup.js";
 
 function requiredSetting(name) {
   const value = process.env[name]?.trim();
@@ -60,18 +61,6 @@ function radarDetailsResponse(page, numberControlPncp, action = "details") {
   }, { timeout: 45_000 });
 }
 
-async function reloadRadarDetailsPage(page, numberControlPncp) {
-  const responsePromise = radarDetailsResponse(page, numberControlPncp);
-  await page.reload();
-  const response = await responsePromise;
-  if (!response.ok()) throw new Error(`A recarga dos detalhes do Radar retornou HTTP ${response.status()}.`);
-  const payload = await response.json();
-  if (payload.status !== "available" || payload.contract?.numeroControlePNCP !== numberControlPncp) {
-    throw new Error("A recarga dos detalhes do Radar não confirmou a contratação solicitada.");
-  }
-  await expect(page.locator("#radarDetailsFavoriteButton")).toBeEnabled({ timeout: 45_000 });
-}
-
 function radarImportResponse(page, numberControlPncp) {
   return page.waitForResponse((response) => {
     const request = response.request();
@@ -79,21 +68,6 @@ function radarImportResponse(page, numberControlPncp) {
     try {
       const payload = request.postDataJSON();
       return payload.action === "import" && payload.numberControlPncp === numberControlPncp;
-    } catch {
-      return false;
-    }
-  }, { timeout: 45_000 });
-}
-
-function radarFavoriteSetResponse(page, numberControlPncp, shouldFavorite) {
-  return page.waitForResponse((response) => {
-    const request = response.request();
-    if (request.method() !== "POST" || !new URL(response.url()).pathname.endsWith("/functions/v1/radar-details")) return false;
-    try {
-      const payload = request.postDataJSON();
-      return payload.action === "favorite-set"
-        && payload.numberControlPncp === numberControlPncp
-        && payload.shouldFavorite === shouldFavorite;
     } catch {
       return false;
     }
@@ -399,41 +373,8 @@ async function validateRadarSearchPage(page, runtime, authSession) {
   if (favoriteBeforeDetails !== favoriteOnDetails) {
     throw new Error("Abrir os detalhes alterou o estado do favorito da contratação.");
   }
-  if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog") {
-    const favoriteButton = detailsPage.locator("#radarDetailsFavoriteButton");
-    const originalFavorite = favoriteBeforeDetails === "true";
-    if (!["true", "false"].includes(favoriteBeforeDetails)) {
-      throw new Error("O estado inicial do favorito nao pode ser identificado em homologacao.");
-    }
-    const setFavorite = async (shouldFavorite) => {
-      const desiredState = String(shouldFavorite);
-      if (await favoriteButton.getAttribute("aria-pressed") === desiredState) return;
-      const responsePromise = radarFavoriteSetResponse(detailsPage, numberControlPncp, shouldFavorite);
-      await favoriteButton.click();
-      const response = await responsePromise;
-      const payload = await response.json();
-      if (!response.ok() || payload.status !== "available" || payload.favorite !== shouldFavorite) {
-        throw new Error("A Edge Function nao confirmou a alteracao do favorito em homologacao.");
-      }
-      await expect(favoriteButton).toHaveAttribute("aria-pressed", desiredState);
-    };
-    try {
-      const changedFavorite = !originalFavorite;
-      await setFavorite(changedFavorite);
-      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
-      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(changedFavorite));
-      await setFavorite(originalFavorite);
-      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
-      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
-    } finally {
-      await reloadRadarDetailsPage(detailsPage, numberControlPncp);
-      await expect(favoriteButton).toBeVisible();
-      if (await favoriteButton.getAttribute("aria-pressed") !== String(originalFavorite)) {
-        await setFavorite(originalFavorite);
-        await reloadRadarDetailsPage(detailsPage, numberControlPncp);
-      }
-      await expect(favoriteButton).toHaveAttribute("aria-pressed", String(originalFavorite));
-    }
+  if (!["true", "false"].includes(favoriteBeforeDetails)) {
+    throw new Error("O estado inicial do favorito da contratacao nao foi identificado.");
   }
   await detailsPage.locator("#radarDetailsBackButton").click();
   await expect(detailsPage.locator("#radarListView")).toBeVisible();
@@ -667,7 +608,7 @@ async function validateRadarSearchPage(page, runtime, authSession) {
   await expect(page.locator("#usersPage")).toBeVisible();
 }
 
-test("o login de teste acessa somente a organização de teste", async ({ page }) => {
+test("o login de teste acessa somente a organização de teste", async ({ page, request }) => {
   const baseUrl = requiredSetting("GLL_E2E_BASE_URL");
   const email = requiredSetting("GLL_E2E_EMAIL");
   const password = requiredSetting("GLL_E2E_PASSWORD");
@@ -675,6 +616,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
   let authenticated = false;
   let loggedOut = false;
   let accessTokenForCleanup = null;
+  let supabaseConfigForCleanup = null;
 
   try {
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
@@ -687,6 +629,10 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       expectedEnvironment,
       { timeout: 30_000 },
     );
+    supabaseConfigForCleanup = await page.evaluate(() => ({
+      supabaseUrl: window.GLL_CONFIG?.supabaseUrl,
+      supabaseAnonKey: window.GLL_CONFIG?.supabaseAnonKey,
+    }));
     await page.locator("#loginEmail").fill(email);
     await page.locator("#loginPassword").fill(password);
 
@@ -1028,30 +974,13 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
     console.log(`Login validado em ${expectedEnvironment}; ${isolationCheck.tablesChecked} tabelas retornaram apenas dados permitidos pela organização.`);
   } finally {
     if (authenticated && !loggedOut && accessTokenForCleanup) {
-      const cleanupConfirmed = await page.evaluate(async (accessToken) => {
-        const config = window.GLL_CONFIG;
-        if (!config?.supabaseUrl || !config?.supabaseAnonKey) return false;
-        const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 8_000);
-        try {
-          const response = await fetch(`${config.supabaseUrl}/auth/v1/logout?scope=local`, {
-            method: "POST",
-            headers: {
-              apikey: config.supabaseAnonKey,
-              Authorization: `Bearer ${accessToken}`,
-            },
-            signal: controller.signal,
-          });
-          return response.ok;
-        } catch {
-          return false;
-        } finally {
-          window.clearTimeout(timeoutId);
-          window.localStorage.clear();
-          window.sessionStorage.clear();
-        }
-      }, accessTokenForCleanup).catch(() => false);
-      console.log(`Encerramento de segurança no cleanup: ${cleanupConfirmed ? "confirmado" : "não confirmado"}.`);
+      // Cleanup is best-effort and must not replace a failure from the test body.
+      const cleanupConfirmed = await revokeLoginTestSession(request, supabaseConfigForCleanup, accessTokenForCleanup);
+      await page.evaluate(() => {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      }).catch(() => {});
+      console.log(`Encerramento de seguranca no cleanup: ${cleanupConfirmed ? "confirmado" : "nao confirmado"}.`);
     }
   }
 });
