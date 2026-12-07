@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { request } from "@playwright/test";
-import { revokeLoginTestSession } from "../e2e/login-session-cleanup.js";
+import {
+  revokeLoginTestSession,
+  validateLoginTestSessionIdentity,
+} from "../e2e/login-session-cleanup.js";
 
 async function listen(server) {
   await new Promise((resolve, reject) => {
@@ -82,6 +85,59 @@ for (const status of [307, 308]) {
       });
     } finally {
       await Promise.all([close(source), close(destination)]);
+    }
+  });
+}
+
+for (const testCase of [
+  { name: "missing email", user: {}, logoutStatus: 204, cleanupExpected: true, identityError: /identidade/u },
+  {
+    name: "unexpected email",
+    user: { email: "unexpected@example.invalid" },
+    logoutStatus: 503,
+    cleanupExpected: false,
+    identityError: /corresponde/u,
+  },
+]) {
+  test(`captures and revokes a valid token before rejecting ${testCase.name}`, async () => {
+    let logoutRequests = 0;
+    let authorizationSeen = false;
+    const server = createServer((incoming, response) => {
+      logoutRequests += 1;
+      authorizationSeen = incoming.headers.authorization === "Bearer synthetic-auth-token";
+      response.writeHead(testCase.logoutStatus).end();
+    });
+    const supabaseUrl = await listen(server);
+    let cleanupRequired = false;
+    let cleanupToken = null;
+    let cleanupConfirmed = null;
+
+    try {
+      await withRequestContext(async (apiRequest) => {
+        await assert.rejects(async () => {
+          try {
+            validateLoginTestSessionIdentity({ access_token: "synthetic-auth-token", user: testCase.user }, "expected@example.invalid", (accessToken) => {
+              cleanupRequired = true;
+              cleanupToken = accessToken;
+            });
+          } finally {
+            if (cleanupRequired) {
+              cleanupConfirmed = await revokeLoginTestSession(apiRequest, {
+                supabaseUrl,
+                supabaseAnonKey: "synthetic-anon-key",
+              }, cleanupToken);
+            }
+          }
+        }, (error) => error instanceof Error && testCase.identityError.test(error.message));
+
+        assert.equal(cleanupRequired, true);
+        assert.equal(cleanupToken === "synthetic-auth-token", true);
+        assert.equal(cleanupConfirmed, testCase.cleanupExpected);
+        assert.equal(logoutRequests, 1);
+        assert.equal(authorizationSeen, true);
+      });
+    } finally {
+      await close(server);
     }
   });
 }

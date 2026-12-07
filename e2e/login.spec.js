@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { revokeLoginTestSession } from "./login-session-cleanup.js";
+import {
+  revokeLoginTestSession,
+  validateLoginTestSessionIdentity,
+} from "./login-session-cleanup.js";
 
 function requiredSetting(name) {
   const value = process.env[name]?.trim();
@@ -381,6 +384,7 @@ async function validateRadarSearchPage(page, runtime, authSession) {
   await expect(resultCard.locator("[data-radar-favorite]")).toHaveAttribute("aria-pressed", favoriteBeforeDetails);
   await detailsPage.close();
   // The production read bridge is read-only; item imports need the homolog or Ubuntu catalog.
+  // This homolog-only path may persist one selected Radar item through the import Edge Function.
   if (process.env.GLL_E2E_EXPECTED_ENVIRONMENT === "homolog" && searchCatalogSource !== "production") {
     const importCandidates = [...new Set([
       numberControlPncp,
@@ -656,14 +660,10 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
     if (!authResponse.ok()) throw new Error("O serviço de autenticação recusou o login de teste.");
 
     const authSession = await authResponse.json();
-    if (!authSession.access_token || !authSession.user?.email) {
-      throw new Error("O login não retornou uma sessão autenticada válida.");
-    }
-    if (authSession.user.email.toLocaleLowerCase("pt-BR") !== email.toLocaleLowerCase("pt-BR")) {
-      throw new Error("A sessão autenticada não corresponde à conta de teste configurada.");
-    }
-    authenticated = true;
-    accessTokenForCleanup = authSession.access_token;
+    validateLoginTestSessionIdentity(authSession, email, (accessToken) => {
+      authenticated = true;
+      accessTokenForCleanup = accessToken;
+    });
 
     await page.waitForFunction(
       () => {
@@ -893,6 +893,8 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
     }
 
     if (expectedEnvironment === "homolog") {
+      // These checks PATCH current profile values and upload/delete a generated avatar object.
+      // If Storage deletion fails after upload, the test object can remain.
       const profileUpdate = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken, authUserId }) => {
         const headers = {
           apikey: anonKey,
