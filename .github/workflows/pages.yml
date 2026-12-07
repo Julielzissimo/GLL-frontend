@@ -55,6 +55,9 @@ jobs:
         with:
           node-version: 24
 
+      - name: Instalar dependências necessárias aos testes
+        run: npm ci --include=dev
+
       - name: Executar testes
         id: tests
         run: npm test
