@@ -1,0 +1,96 @@
+name: Smoke Radar homolog somente leitura
+
+on:
+  pull_request:
+    branches: [homolog]
+    paths:
+      - ".github/workflows/radar-readonly-smoke.yml"
+      - "e2e/radar-readonly.spec.js"
+      - "e2e/radar-readonly-contract.js"
+      - "scripts/radar-readonly-contract.test.mjs"
+      - "playwright.radar-readonly.config.js"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar-readonly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-quality:
+    name: Validacoes frontend sem deploy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v6
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Testes unitarios
+        run: npm test
+      - name: Build de homologacao
+        run: npm run build:homolog
+      - name: Build do Storybook
+        run: npm run build-storybook
+
+  homolog-readonly-smoke:
+    name: Busca autenticada Radar em homologacao
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/homolog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: homolog
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v6
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Executar busca autenticada somente leitura
+        id: radar_smoke
+        env:
+          GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/homolog/
+          GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL }}
+          GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD }}
+          GLL_E2E_EXPECTED_ENVIRONMENT: homolog
+        run: npm run test:e2e:radar-readonly
+      - name: Registrar evidência sanitizada
+        if: always()
+        shell: bash
+        env:
+          TEST_OUTCOME: ${{ steps.radar_smoke.outcome }}
+        run: |
+          {
+            echo "# Smoke Radar somente leitura"
+            echo
+            echo "- Ambiente: homolog"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- Branch: ${GITHUB_REF_NAME}"
+            echo "- Execucao: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Busca autenticada Radar: ${TEST_OUTCOME:-nao executado}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  reject-non-homolog-dispatch:
+    name: Recusar execucao fora de homolog
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/homolog'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Interromper antes de acessar secrets
+        run: |
+          echo "Este workflow usa secrets apenas para homolog."
+          exit 1
