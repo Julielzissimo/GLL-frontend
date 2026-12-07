@@ -12,6 +12,16 @@ on:
       - "package.json"
       - "package-lock.json"
   workflow_dispatch:
+    inputs:
+      backend_source_run_url:
+        description: URL do run de backend homologacao cuja evidencia de origem Ubuntu foi verificada manualmente
+        required: true
+        type: string
+      backend_ubuntu_source_attested:
+        description: Confirma apos abrir o run que publicou com sucesso, configurou RADAR_READ_SOURCE ubuntu em homologacao e ignorou a etapa de bridge para producao
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -43,9 +53,48 @@ jobs:
       - name: Build do Storybook
         run: npm run build-storybook
 
+  backend-source-preflight:
+    name: Exigir evidencia backend antes do smoke
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/homolog'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      source_attested: ${{ steps.verify.outputs.source_attested }}
+    steps:
+      - name: Validar atestacao manual antes de disponibilizar secrets
+        id: verify
+        shell: bash
+        env:
+          BACKEND_SOURCE_RUN_URL: ${{ inputs.backend_source_run_url }}
+          BACKEND_UBUNTU_SOURCE_ATTESTED: ${{ inputs.backend_ubuntu_source_attested }}
+        run: |
+          set -euo pipefail
+          if [[ "$BACKEND_UBUNTU_SOURCE_ATTESTED" != "true" ]]; then
+            echo "Confirme a evidencia do backend homolog antes de solicitar o smoke." >&2
+            exit 1
+          fi
+          if [[ ! "$BACKEND_SOURCE_RUN_URL" =~ ^https://github\.com/Julielzissimo/GLL-backend/actions/runs/[0-9]+/?$ ]]; then
+            echo "Informe a URL do run de backend homolog em formato valido." >&2
+            exit 1
+          fi
+          echo "source_attested=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Pre-condicao manual do backend"
+            echo
+            echo "- Run de backend: ${BACKEND_SOURCE_RUN_URL}"
+            echo "- Evidencia exigida: branch homolog; job concluido com sucesso; log da etapa de origem mostra RADAR_READ_SOURCE como ubuntu no ambiente homolog; etapa de permissao para catalogo de producao ignorada; validacao do servico publicado concluida."
+            echo "- O artefato sanitizado informa commit e publicacao, mas nao inclui RADAR_READ_SOURCE; nao use o artefato sozinho para confirmar a origem."
+            echo "- Limite: o workflow frontend nao consulta o run privado do backend; essa confirmacao depende da inspecao humana da evidencia vinculada."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   homolog-readonly-smoke:
     name: Busca autenticada Radar em homologacao
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/homolog'
+    needs: [backend-source-preflight]
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/homolog'
+      && needs.backend-source-preflight.result == 'success'
+      && needs.backend-source-preflight.outputs.source_attested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: homolog
@@ -74,6 +123,7 @@ jobs:
         shell: bash
         env:
           TEST_OUTCOME: ${{ steps.radar_smoke.outcome }}
+          BACKEND_SOURCE_RUN_URL: ${{ inputs.backend_source_run_url }}
         run: |
           {
             echo "# Smoke Radar somente leitura"
@@ -82,6 +132,8 @@ jobs:
             echo "- Commit: ${GITHUB_SHA}"
             echo "- Branch: ${GITHUB_REF_NAME}"
             echo "- Execucao: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo "- Run de backend verificado manualmente: ${BACKEND_SOURCE_RUN_URL}"
+            echo "- A origem configurada no backend precisa ser confirmada na evidencia antes de executar esta consulta; este workflow nao consegue valida-la por API."
             echo "- Busca autenticada Radar: ${TEST_OUTCOME:-nao executado}"
           } >> "$GITHUB_STEP_SUMMARY"
 

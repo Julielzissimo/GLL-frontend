@@ -1,5 +1,6 @@
 import { test } from "@playwright/test";
 import {
+  assertHomologSupabaseUrl,
   buildRadarReadOnlySearchPayload,
   readRadarSearchPage,
 } from "./radar-readonly-contract.js";
@@ -26,8 +27,8 @@ function assertHomologTarget(baseUrl, runtime) {
     || runtime.badgeLabel !== "Homologação") {
     throw new Error("O frontend aberto não confirmou o ambiente de homologação.");
   }
-  if (typeof runtime.supabaseUrl !== "string" || !runtime.supabaseUrl.startsWith("https://")
-    || typeof runtime.supabaseAnonKey !== "string" || !runtime.supabaseAnonKey) {
+  assertHomologSupabaseUrl(runtime.supabaseUrl);
+  if (typeof runtime.supabaseAnonKey !== "string" || !runtime.supabaseAnonKey) {
     throw new Error("A configuração pública do Supabase não está disponível em homologação.");
   }
   return runtime;
@@ -75,8 +76,6 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
     throw new Error("O smoke Radar está restrito ao ambiente de homologação.");
   }
   const baseUrl = requiredSetting("GLL_E2E_BASE_URL");
-  const email = requiredSetting("GLL_E2E_EMAIL");
-  const password = requiredSetting("GLL_E2E_PASSWORD");
 
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => Boolean(window.GLL_CONFIG?.supabaseUrl)
@@ -89,7 +88,9 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
     badgeLabel: document.querySelector("#environmentBadge")?.textContent?.trim(),
   })));
 
-  const supabaseBaseUrl = runtime.supabaseUrl.replace(/\/+$/u, "");
+  const supabaseBaseUrl = assertHomologSupabaseUrl(runtime.supabaseUrl);
+  const email = requiredSetting("GLL_E2E_EMAIL");
+  const password = requiredSetting("GLL_E2E_PASSWORD");
   let authResponse;
   try {
     authResponse = await request.post(supabaseBaseUrl + "/auth/v1/token?grant_type=password", {

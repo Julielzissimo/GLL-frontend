@@ -2,6 +2,38 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+const HOMOLOG_SUPABASE_ORIGIN = "https://dwotbzrjcetizyygzoty.supabase.co";
+const HOMOLOG_SUPABASE_URLS = new Set([
+  HOMOLOG_SUPABASE_ORIGIN,
+  HOMOLOG_SUPABASE_ORIGIN + "/",
+  HOMOLOG_SUPABASE_ORIGIN + ":443",
+  HOMOLOG_SUPABASE_ORIGIN + ":443/",
+]);
+
+export function assertHomologSupabaseUrl(value) {
+  if (typeof value !== "string" || !HOMOLOG_SUPABASE_URLS.has(value)) {
+    throw new Error("O smoke Radar aceita somente a origem Supabase documentada para homologação.");
+  }
+
+  let target;
+  try {
+    target = new URL(value);
+  } catch {
+    throw new Error("O smoke Radar aceita somente a origem Supabase documentada para homologação.");
+  }
+  if (target.protocol !== "https:"
+    || target.origin !== HOMOLOG_SUPABASE_ORIGIN
+    || target.username !== ""
+    || target.password !== ""
+    || target.pathname !== "/"
+    || target.search !== ""
+    || target.hash !== ""
+    || target.port !== "") {
+    throw new Error("O smoke Radar aceita somente a origem Supabase documentada para homologação.");
+  }
+  return target.origin;
+}
+
 export function buildRadarReadOnlySearchPayload(page) {
   if (!Number.isSafeInteger(page) || page < 1) {
     throw new TypeError("A página da pesquisa Radar deve ser um inteiro positivo.");

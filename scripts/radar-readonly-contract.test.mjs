@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildRadarReadOnlySearchPayload, readRadarSearchPage } from "../e2e/radar-readonly-contract.js";
+import {
+  assertHomologSupabaseUrl,
+  buildRadarReadOnlySearchPayload,
+  readRadarSearchPage,
+} from "../e2e/radar-readonly-contract.js";
 
 function validPayload(page = 1, catalogSource = "ubuntu") {
   return {
@@ -22,6 +26,49 @@ function response(status, payload) {
     json: async () => payload,
   };
 }
+
+test("aceita somente a origem Supabase HTTPS exata de homologação", () => {
+  assert.equal(
+    assertHomologSupabaseUrl("https://dwotbzrjcetizyygzoty.supabase.co"),
+    "https://dwotbzrjcetizyygzoty.supabase.co",
+  );
+  assert.equal(
+    assertHomologSupabaseUrl("https://dwotbzrjcetizyygzoty.supabase.co/"),
+    "https://dwotbzrjcetizyygzoty.supabase.co",
+  );
+  assert.equal(
+    assertHomologSupabaseUrl("https://dwotbzrjcetizyygzoty.supabase.co:443"),
+    "https://dwotbzrjcetizyygzoty.supabase.co",
+  );
+});
+
+test("rejeita URLs de produção, lookalike e qualquer componente fora da origem permitida", () => {
+  const invalidUrls = [
+    "http://dwotbzrjcetizyygzoty.supabase.co",
+    "https://siqsjxohpcrujobkbshn.supabase.co",
+    "https://dwotbzrjcetizyygzoty.supabase.co.evil.example",
+    "https://dwotbzrjcetizyygzoty.supabase.co@evil.example",
+    "https://user@dwotbzrjcetizyygzoty.supabase.co",
+    "https://dwotbzrjcetizyygzoty.supabase.co/path",
+    "https://dwotbzrjcetizyygzoty.supabase.co/?query=1",
+    "https://dwotbzrjcetizyygzoty.supabase.co:443?",
+    "https://dwotbzrjcetizyygzoty.supabase.co#",
+    "https://dwotbzrjcetizyygzoty.supabase.co:8443",
+    "not a URL",
+    null,
+  ];
+
+  for (const url of invalidUrls) {
+    assert.throws(
+      () => assertHomologSupabaseUrl(url),
+      (error) => {
+        assert.match(error.message, /origem Supabase documentada/u);
+        assert.equal(error.message.includes(String(url)), false);
+        return true;
+      },
+    );
+  }
+});
 
 test("payload usa pesquisa pela fase de lances e desativa qualquer atualização", () => {
   const payload = buildRadarReadOnlySearchPayload(2);
