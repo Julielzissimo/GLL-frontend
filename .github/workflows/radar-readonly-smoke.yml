@@ -14,11 +14,11 @@ on:
   workflow_dispatch:
     inputs:
       backend_source_run_url:
-        description: URL do run de backend homologacao cuja evidencia de origem Ubuntu foi verificada manualmente
+        description: URL do ultimo run aplicavel de backend homolog cuja evidencia de origem Ubuntu foi verificada manualmente
         required: true
         type: string
       backend_ubuntu_source_attested:
-        description: Confirma apos abrir o run que publicou com sucesso, configurou RADAR_READ_SOURCE ubuntu em homologacao e ignorou a etapa de bridge para producao
+        description: Confirma apos abrir o ultimo run aplicavel que publicou com sucesso, configurou RADAR_READ_SOURCE ubuntu em homologacao e ignorou a etapa de bridge para producao
         required: true
         default: false
         type: boolean
@@ -82,7 +82,7 @@ jobs:
             echo "## Pre-condicao manual do backend"
             echo
             echo "- Run de backend: ${BACKEND_SOURCE_RUN_URL}"
-            echo "- Evidencia exigida: branch homolog; job concluido com sucesso; log da etapa de origem mostra RADAR_READ_SOURCE como ubuntu no ambiente homolog; etapa de permissao para catalogo de producao ignorada; validacao do servico publicado concluida."
+            echo "- Evidencia exigida: este e o ultimo run aplicavel que publicou funcao/configuracao Radar em homolog; branch homolog; job concluido com sucesso; log da etapa de origem mostra RADAR_READ_SOURCE como ubuntu no ambiente homolog; etapa de permissao para catalogo de producao ignorada; validacao do servico publicado concluida."
             echo "- O artefato sanitizado informa commit e publicacao, mas nao inclui RADAR_READ_SOURCE; nao use o artefato sozinho para confirmar a origem."
             echo "- Limite: o workflow frontend nao consulta o run privado do backend; essa confirmacao depende da inspecao humana da evidencia vinculada."
           } >> "$GITHUB_STEP_SUMMARY"
