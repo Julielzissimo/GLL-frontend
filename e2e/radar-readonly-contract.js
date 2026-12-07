@@ -51,6 +51,27 @@ export function buildRadarReadOnlySearchPayload(page) {
   };
 }
 
+export async function postWithoutRedirects(requestContext, endpoint, options, failureMessage) {
+  try {
+    return await requestContext.post(endpoint, {
+      ...options,
+      failOnStatusCode: false,
+      maxRedirects: 0,
+    });
+  } catch {
+    throw new Error(failureMessage);
+  }
+}
+
+export function assertRadarAuthenticationSucceeded(response) {
+  if (!response || typeof response.ok !== "function" || typeof response.status !== "function") {
+    throw new Error("A autenticação de teste não retornou uma resposta HTTP válida.");
+  }
+  if (!response.ok()) {
+    throw new Error("A autenticação de teste em homologação foi recusada (HTTP " + response.status() + ").");
+  }
+}
+
 export async function readRadarSearchPage(response, expectedPage) {
   if (!response || typeof response.ok !== "boolean") {
     throw new Error("A pesquisa Radar não retornou uma resposta HTTP válida.");

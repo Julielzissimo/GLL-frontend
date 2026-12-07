@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import test from "node:test";
+import { request as playwrightRequest } from "@playwright/test";
 import {
+  assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
   buildRadarReadOnlySearchPayload,
+  postWithoutRedirects,
   readRadarSearchPage,
 } from "../e2e/radar-readonly-contract.js";
 
@@ -25,6 +29,28 @@ function response(status, payload) {
     status,
     json: async () => payload,
   };
+}
+
+function collectRequest(server, handler) {
+  server.on("request", (request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => { body += chunk; });
+    request.on("end", () => handler(request, response, body));
+  });
+}
+
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve(server.address().port));
+  });
+}
+
+function close(server) {
+  return new Promise((resolve, reject) => {
+    server.close((error) => error ? reject(error) : resolve());
+  });
 }
 
 test("aceita somente a origem Supabase HTTPS exata de homologação", () => {
@@ -67,6 +93,102 @@ test("rejeita URLs de produção, lookalike e qualquer componente fora da origem
         return true;
       },
     );
+  }
+});
+
+test("307 e 308 não encaminham body nem headers autenticados a um destino secundário", async () => {
+  const fixtureEmail = "smoke-user@example.invalid";
+  const fixturePassword = "FAKE-PASSWORD-FOR-LOCAL-TEST";
+  const fixtureAnonKey = "FAKE-ANON-KEY-FOR-LOCAL-TEST";
+  const fixtureAccessToken = "FAKE-ACCESS-TOKEN-FOR-LOCAL-TEST";
+
+  for (const status of [307, 308]) {
+    const sourceRequests = [];
+    const destinationRequests = [];
+    const destination = createServer();
+    collectRequest(destination, (request, response, body) => {
+      destinationRequests.push({ headers: request.headers, body });
+      response.end("fixture destination");
+    });
+    const destinationPort = await listen(destination);
+    const redirectingSource = createServer();
+    collectRequest(redirectingSource, (request, response, body) => {
+      sourceRequests.push({
+        path: request.url,
+        authorization: request.headers.authorization,
+        apikey: request.headers.apikey,
+        body,
+      });
+      response.statusCode = status;
+      response.setHeader("Location", "http://127.0.0.1:" + destinationPort + "/capture");
+      response.end("fixture redirect body");
+    });
+    const sourcePort = await listen(redirectingSource);
+    const context = await playwrightRequest.newContext();
+
+    try {
+      const authResponse = await postWithoutRedirects(
+        context,
+        "http://127.0.0.1:" + sourcePort + "/auth/v1/token",
+        {
+          headers: {
+            apikey: fixtureAnonKey,
+            Authorization: "Bearer " + fixtureAnonKey,
+            "Content-Type": "application/json",
+          },
+          data: { email: fixtureEmail, password: fixturePassword },
+        },
+        "fixture auth request failed",
+      );
+      assert.throws(
+        () => assertRadarAuthenticationSucceeded(authResponse),
+        (error) => {
+          assert.match(error.message, new RegExp("HTTP " + status, "u"));
+          assert.doesNotMatch(error.message, /FAKE-PASSWORD|example\.invalid|127\.0\.0\.1|fixture redirect body/u);
+          return true;
+        },
+      );
+
+      const searchResponse = await postWithoutRedirects(
+        context,
+        "http://127.0.0.1:" + sourcePort + "/functions/v1/radar-search",
+        {
+          headers: {
+            apikey: fixtureAnonKey,
+            Authorization: "Bearer " + fixtureAccessToken,
+            "Content-Type": "application/json",
+          },
+          data: buildRadarReadOnlySearchPayload(1),
+        },
+        "fixture search request failed",
+      );
+      await assert.rejects(
+        readRadarSearchPage({
+          ok: searchResponse.ok(),
+          status: searchResponse.status(),
+          json: () => searchResponse.json(),
+        }, 1),
+        (error) => {
+          assert.match(error.message, new RegExp("HTTP " + status, "u"));
+          assert.doesNotMatch(error.message, /FAKE-ACCESS-TOKEN|127\.0\.0\.1|fixture redirect body/u);
+          return true;
+        },
+      );
+
+      assert.equal(sourceRequests.length, 2);
+      assert.deepEqual(JSON.parse(sourceRequests[0].body), {
+        email: fixtureEmail,
+        password: fixturePassword,
+      });
+      assert.equal(sourceRequests[0].authorization, "Bearer " + fixtureAnonKey);
+      assert.deepEqual(JSON.parse(sourceRequests[1].body), buildRadarReadOnlySearchPayload(1));
+      assert.equal(sourceRequests[1].authorization, "Bearer " + fixtureAccessToken);
+      assert.equal(destinationRequests.length, 0);
+    } finally {
+      await context.dispose();
+      await close(redirectingSource);
+      await close(destination);
+    }
   }
 });
 

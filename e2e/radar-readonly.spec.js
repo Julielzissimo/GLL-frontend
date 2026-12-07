@@ -1,7 +1,9 @@
 import { test } from "@playwright/test";
 import {
+  assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
   buildRadarReadOnlySearchPayload,
+  postWithoutRedirects,
   readRadarSearchPage,
 } from "./radar-readonly-contract.js";
 
@@ -34,39 +36,25 @@ function assertHomologTarget(baseUrl, runtime) {
   return runtime;
 }
 
-async function callRadarSearch(page, endpoint, headers, pageNumber) {
+async function callRadarSearch(requestContext, endpoint, headers, pageNumber) {
   const payload = buildRadarReadOnlySearchPayload(pageNumber);
-  let result;
-  try {
-    result = await page.evaluate(async ({ endpointUrl, requestHeaders, requestPayload }) => {
-      try {
-        const response = await fetch(endpointUrl, {
-          method: "POST",
-          headers: requestHeaders,
-          body: JSON.stringify(requestPayload),
-          cache: "no-store",
-          credentials: "omit",
-        });
-        if (!response.ok) return { ok: false, status: response.status, body: null };
-        let body;
-        try {
-          body = await response.json();
-        } catch {
-          body = null;
-        }
-        return { ok: true, status: response.status, body };
-      } catch {
-        return { ok: false, status: 0, body: null };
-      }
-    }, { endpointUrl: endpoint, requestHeaders: headers, requestPayload: payload });
-  } catch {
-    throw new Error("A chamada de pesquisa Radar não foi concluída.");
-  }
+  const response = await postWithoutRedirects(
+    requestContext,
+    endpoint,
+    { headers, data: payload, timeout: 30_000 },
+    "A chamada de pesquisa Radar não foi concluída.",
+  );
 
   return readRadarSearchPage({
-    ok: result.ok,
-    status: result.status,
-    json: async () => result.body,
+    ok: response.ok(),
+    status: response.status(),
+    json: async () => {
+      try {
+        return await response.json();
+      } catch {
+        return null;
+      }
+    },
   }, pageNumber);
 }
 
@@ -91,24 +79,21 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
   const supabaseBaseUrl = assertHomologSupabaseUrl(runtime.supabaseUrl);
   const email = requiredSetting("GLL_E2E_EMAIL");
   const password = requiredSetting("GLL_E2E_PASSWORD");
-  let authResponse;
-  try {
-    authResponse = await request.post(supabaseBaseUrl + "/auth/v1/token?grant_type=password", {
+  const authResponse = await postWithoutRedirects(
+    request,
+    supabaseBaseUrl + "/auth/v1/token?grant_type=password",
+    {
       headers: {
         apikey: runtime.supabaseAnonKey,
         Authorization: "Bearer " + runtime.supabaseAnonKey,
         "Content-Type": "application/json",
       },
       data: { email, password },
-      failOnStatusCode: false,
       timeout: 30_000,
-    });
-  } catch {
-    throw new Error("A autenticação de teste em homologação não foi concluída.");
-  }
-  if (!authResponse.ok()) {
-    throw new Error("A autenticação de teste em homologação foi recusada (HTTP " + authResponse.status() + ").");
-  }
+    },
+    "A autenticação de teste em homologação não foi concluída.",
+  );
+  assertRadarAuthenticationSucceeded(authResponse);
 
   let session;
   try {
@@ -128,6 +113,6 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
     Authorization: "Bearer " + session.access_token,
     "Content-Type": "application/json",
   };
-  await callRadarSearch(page, endpoint, headers, 1);
-  await callRadarSearch(page, endpoint, headers, 2);
+  await callRadarSearch(request, endpoint, headers, 1);
+  await callRadarSearch(request, endpoint, headers, 2);
 });
