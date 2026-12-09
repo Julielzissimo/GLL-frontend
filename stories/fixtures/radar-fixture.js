@@ -5,11 +5,25 @@ import { createRadarPreprocessedService } from '../../web/radar-preprocessed.js'
 import '../../web/radar-catalogs.js';
 import '../../web/radar-import.js';
 
-export async function mountRadarFixture(root, { role = 'Administrador', pending = false, itemCount = 45, previousImport = true, documentCount = 1, platformConflict = false, catalogSource = "homolog", environment = "homolog" } = {}) {
+export async function mountRadarFixture(root, { role = 'Administrador', pending = false, itemCount = 45, previousImport = true, documentCount = 1, platformConflict = false, catalogSource = "homolog", environment = "homolog", persistFavoriteStateAcrossReload = false } = {}) {
   root.classList.remove('hidden');
   window.GLL_CONFIG = { ...window.GLL_CONFIG, environment, radarDocumentsFallbackEnabled: true };
   const calls = [];
-  const favorites = new Set();
+  const favoriteStorageKey = 'gll-radar-fixture-favorites';
+  const favoriteSetCountStorageKey = 'gll-radar-fixture-favorite-set-count';
+  let favoriteIdsFromSession = [];
+  let favoriteSetCalls = 0;
+  if (persistFavoriteStateAcrossReload) {
+    try {
+      const storedFavoriteIds = JSON.parse(window.sessionStorage.getItem(favoriteStorageKey) || '[]');
+      if (Array.isArray(storedFavoriteIds)) favoriteIdsFromSession = storedFavoriteIds.filter((id) => typeof id === 'string');
+      favoriteSetCalls = Number(window.sessionStorage.getItem(favoriteSetCountStorageKey) || 0);
+    } catch {
+      favoriteIdsFromSession = [];
+      favoriteSetCalls = 0;
+    }
+  }
+  const favorites = new Set(favoriteIdsFromSession);
   const imported = new Set(['4']);
   const modalities = [
     { pncp_id: 6, name: 'Pregão - Eletrônico', is_active: true },
@@ -95,6 +109,16 @@ export async function mountRadarFixture(root, { role = 'Administrador', pending 
         return { data: { results, pagination: { page: body.page, pageSize: 50, totalCount: 100, hasMore: body.page < 2 }, coverage: { status: 'complete' }, metadata: { catalogSource } } };
       }
       if (name === 'radar-details') {
+        if (body.action === 'favorite-set') {
+          favoriteSetCalls += 1;
+          if (body.shouldFavorite) favorites.add(body.numberControlPncp);
+          else favorites.delete(body.numberControlPncp);
+          if (persistFavoriteStateAcrossReload) {
+            window.sessionStorage.setItem(favoriteStorageKey, JSON.stringify([...favorites]));
+            window.sessionStorage.setItem(favoriteSetCountStorageKey, String(favoriteSetCalls));
+          }
+          return { data: { status: 'available', numberControlPncp: body.numberControlPncp, favorite: Boolean(body.shouldFavorite) } };
+        }
         if (body.action === 'favorite-metadata') {
           return { data: { results: rows.filter((row) => body.ids.includes(row.numero_controle_pncp))
             .map((row) => ({ ...row, plataforma_nome: 'Portal de Compras Públicas' })) } };
@@ -148,5 +172,13 @@ export async function mountRadarFixture(root, { role = 'Administrador', pending 
     setFavorite: (r, value) => details.setFavorite(r.numberControlPncp, value),
   } });
   await search.showPage();
-  return { calls, results, search, details, failDocuments(value = true) { documentsFail = value; } };
+  return {
+    calls,
+    results,
+    search,
+    details,
+    isFavorite(id) { return favorites.has(String(id || '')); },
+    favoriteSetCount() { return favoriteSetCalls; },
+    failDocuments(value = true) { documentsFail = value; },
+  };
 }

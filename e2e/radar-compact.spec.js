@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { revokeLoginTestSession } from './login-session-cleanup.js';
 
 const base = process.env.GLL_RADAR_FIXTURE_URL || 'http://127.0.0.1:4187';
 async function setup(page, options = {}) {
@@ -228,7 +229,7 @@ test('limite de 25 termos, remoção, Escape e limpeza preservam regras', async 
   await expect(page.locator('#radarMunicipality')).toBeDisabled();
 });
 
-test('documentos permitem nova consulta após erro e favoritos mantêm acesso ao PNCP', async ({ page }) => {
+test('documentos permitem nova consulta após erro', async ({ page }) => {
   const errors = await setup(page);
   await page.evaluate(() => window.fixture.failDocuments());
   await search(page);
@@ -239,12 +240,104 @@ test('documentos permitem nova consulta após erro e favoritos mantêm acesso ao
   await page.locator('[data-radar-documents-refresh]').click();
   await expect(page.locator('#radarCardDialog a')).toHaveAttribute('href', 'https://pncp.gov.br/documento-teste-1.pdf');
   await page.keyboard.press('Escape');
-  await page.locator('[data-radar-favorite]').first().click();
-  await expect(page.locator('[data-radar-favorite]').first()).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('favoritos sao exercitados em armazenamento ficticio isolado', async ({ page }) => {
+  const errors = await setup(page);
+  await search(page);
+  const firstFavorite = page.locator('.radar-result-card').first().locator('[data-radar-favorite]');
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'false');
+  await firstFavorite.click();
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
+  await openDetails(page);
+  const detailsFavorite = page.locator('#radarDetailsFavoriteButton');
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'true');
+  await detailsFavorite.click();
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'false');
+  await detailsFavorite.click();
+  await expect(detailsFavorite).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#radarDetailsBackButton').click();
+  await expect(page.locator('#radarListView')).toBeVisible();
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
   await page.locator('[data-radar-action="show-favorites"]').click();
   await expect(page.locator('.radar-result-card')).toHaveCount(1);
+  await expect(page.locator('[data-radar-favorite]').first()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('link', { name: 'PNCP', exact: true })).toHaveAttribute('href', 'https://pncp.gov.br/app/editais/00000000000000/2026/1');
+  await page.locator('[data-radar-favorite]').first().click();
+  await expect(page.locator('.radar-result-card')).toHaveCount(0);
+  await expect(page.locator('.radar-empty-state')).toContainText('Você ainda não tem favoritos');
   expect(errors).toEqual([]);
+});
+
+test('falha ao recarregar detalhes preserva favoritos e executa cleanup da sessao', async ({ page }) => {
+  const fixtureHost = new URL(base).hostname;
+  if (!['127.0.0.1', '::1', 'localhost'].includes(fixtureHost)) {
+    throw new Error('O teste de reload requer a fixture local do Radar.');
+  }
+
+  const errors = await setup(page, { persistFavoriteStateAcrossReload: true });
+  await search(page);
+  const firstFavorite = page.locator('.radar-result-card').first().locator('[data-radar-favorite]');
+  await firstFavorite.click();
+  await expect(firstFavorite).toHaveAttribute('aria-pressed', 'true');
+  const favoriteId = await firstFavorite.getAttribute('data-radar-favorite');
+  await openDetails(page);
+  await expect(page.locator('#radarDetailsView')).toBeVisible();
+
+  const favoriteState = () => page.evaluate((id) => ({
+    isFavorite: window.fixture.isFavorite(id),
+    favoriteSetCalls: window.fixture.favoriteSetCount(),
+  }), favoriteId);
+  const stateBeforeReload = await favoriteState();
+  let cleanupCalls = 0;
+  let logoutTargetWasExpected = false;
+  let syntheticAuthorizationWasUsed = false;
+  const syntheticAccessToken = 'synthetic-reload-session-token';
+  const fakeRequest = {
+    async post(url, options) {
+      cleanupCalls += 1;
+      const logoutUrl = new URL(url);
+      logoutTargetWasExpected = logoutUrl.pathname === '/auth/v1/logout' && logoutUrl.search === '?scope=local';
+      syntheticAuthorizationWasUsed = options.headers.Authorization === `Bearer ${syntheticAccessToken}`;
+      return { status: () => 204 };
+    },
+  };
+  const reloadUrl = page.url();
+  await page.route(reloadUrl, (route) => route.abort());
+
+  let reloadError = null;
+  let propagatedError = null;
+  let cleanupConfirmed = false;
+  try {
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 5_000 });
+    } catch (error) {
+      reloadError = error;
+      throw error;
+    }
+  } catch (error) {
+    propagatedError = error;
+  } finally {
+    cleanupConfirmed = await revokeLoginTestSession(fakeRequest, {
+      supabaseUrl: 'http://127.0.0.1:54321',
+      supabaseAnonKey: 'synthetic-anon-key',
+    }, syntheticAccessToken);
+    await page.unroute(reloadUrl);
+  }
+
+  expect(reloadError).toBeInstanceOf(Error);
+  expect(propagatedError).toBe(reloadError);
+  expect(cleanupConfirmed).toBe(true);
+  expect(cleanupCalls).toBe(1);
+  expect(logoutTargetWasExpected).toBe(true);
+  expect(syntheticAuthorizationWasUsed).toBe(true);
+  const remountErrors = await setup(page, { persistFavoriteStateAcrossReload: true });
+  expect(await favoriteState()).toEqual(stateBeforeReload);
+  expect(stateBeforeReload.isFavorite).toBe(true);
+  expect(stateBeforeReload.favoriteSetCalls).toBe(1);
+  expect(errors).toEqual([]);
+  expect(remountErrors).toEqual([]);
 });
 
 test('PNCP abre diretamente o edital em nova guia sem modal ou consulta de detalhes', async ({ page, context }) => {
