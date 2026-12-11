@@ -1,14 +1,37 @@
+import { appendFile } from "node:fs/promises";
 import { test } from "@playwright/test";
 import {
   assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
   assertRadarSearchPageSequence,
+  buildRadarDetailsEvidence,
   buildRadarReadOnlyDetailsPayload,
   buildRadarReadOnlySearchPayload,
+  formatRadarDetailsEvidence,
   postWithoutRedirects,
   readRadarDetails,
   readRadarSearchPage,
 } from "./radar-readonly-contract.js";
+
+async function recordRadarEvidence(evidence) {
+  const summary = formatRadarDetailsEvidence(evidence);
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryPath) {
+    await appendFile(summaryPath, summary, { encoding: "utf8" });
+    return;
+  }
+  process.stdout.write(summary);
+}
+
+function gapMessage(gate) {
+  const messages = {
+    gap_no_search_result: "A busca não retornou resultados; o gate de leitura real de itens permanece aberto.",
+    gap_details_unread: "Os detalhes e itens não foram comprovados; o gate permanece aberto.",
+    gap_no_items: "Os detalhes não continham itens; o gate de leitura real de itens permanece aberto.",
+    gap_item_sync_not_started: "A sincronização de itens ainda não começou; o gate permanece aberto.",
+  };
+  return messages[gate] ?? "O gate de leitura real de itens permanece aberto.";
+}
 
 function requiredSetting(name) {
   const value = process.env[name]?.trim();
@@ -167,13 +190,42 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
   const page1 = await callRadarSearch(request, endpoint, headers, 1, dateRange);
   const page2 = await callRadarSearch(request, endpoint, headers, 2, dateRange);
   assertRadarSearchPageSequence(page1, page2);
+  const resultCount = page1.resultCount + page2.resultCount;
+  if (resultCount === 0) {
+    const evidence = buildRadarDetailsEvidence({
+      detailsRead: false,
+      noSearchResult: true,
+    });
+    await recordRadarEvidence(evidence);
+    throw new Error(gapMessage(evidence.gate));
+  }
+
   const firstResultId = page1.firstResultNumberControlPncp ?? page2.firstResultNumberControlPncp;
-  if (firstResultId) {
-    await callRadarDetails(
+  if (!firstResultId) {
+    const evidence = buildRadarDetailsEvidence({ detailsRead: false });
+    await recordRadarEvidence(evidence);
+    throw new Error(gapMessage(evidence.gate));
+  }
+
+  let details;
+  try {
+    details = await callRadarDetails(
       request,
       supabaseBaseUrl + "/functions/v1/radar-details",
       headers,
       firstResultId,
     );
+  } catch {
+    const evidence = buildRadarDetailsEvidence({ detailsRead: false });
+    await recordRadarEvidence(evidence);
+    throw new Error("A leitura de detalhes falhou na validação estrutural; o gate permanece aberto.");
   }
+
+  const evidence = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: details.itemCount,
+    itemSyncStatus: details.itemSyncStatus,
+  });
+  await recordRadarEvidence(evidence);
+  if (evidence.gate !== "satisfied") throw new Error(gapMessage(evidence.gate));
 });

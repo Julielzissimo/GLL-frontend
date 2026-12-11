@@ -6,8 +6,10 @@ import {
   assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
   assertRadarSearchPageSequence,
+  buildRadarDetailsEvidence,
   buildRadarReadOnlyDetailsPayload,
   buildRadarReadOnlySearchPayload,
+  formatRadarDetailsEvidence,
   postWithoutRedirects,
   readRadarDetails,
   readRadarSearchPage,
@@ -401,6 +403,84 @@ test("valida detalhes, itens e origem Ubuntu sem devolver conteúdo do edital", 
   assert.equal(JSON.stringify(summary).includes("CONTEUDO-FICTICIO-NAO-REGISTRAR"), false);
 });
 
+test("evidência agregada confirma detalhes e itens sem reter conteúdo", async () => {
+  const id = "00000000-0-000007/2026";
+  const details = await readRadarDetails(response(200, {
+    status: "available",
+    contract: { numeroControlePNCP: id, objeto: "CONTEUDO-FICTICIO-NAO-REGISTRAR" },
+    catalogSource: "ubuntu",
+    items: { items: [
+      { number: 1, description: "CONTEUDO-FICTICIO-NAO-REGISTRAR" },
+      { number: 2, description: "CONTEUDO-FICTICIO-NAO-REGISTRAR" },
+    ] },
+    itemSync: { status: "complete" },
+  }), id);
+  const evidence = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: details.itemCount,
+    itemSyncStatus: details.itemSyncStatus,
+  });
+
+  assert.deepEqual(evidence, {
+    details_read: true,
+    item_count: 2,
+    item_sync_status: "complete",
+    gate: "satisfied",
+  });
+  assert.equal(formatRadarDetailsEvidence(evidence).includes("CONTEUDO-FICTICIO-NAO-REGISTRAR"), false);
+});
+
+test("evidência explicita busca sem resultado sem declarar o gate satisfeito", () => {
+  const evidence = buildRadarDetailsEvidence({ detailsRead: false, noSearchResult: true });
+
+  assert.deepEqual(evidence, {
+    details_read: false,
+    item_count: null,
+    item_sync_status: null,
+    result: "no_search_result",
+    gate: "gap_no_search_result",
+  });
+  assert.match(formatRadarDetailsEvidence(evidence), /result: no_search_result/u);
+  assert.doesNotMatch(formatRadarDetailsEvidence(evidence), /gate: satisfied/u);
+});
+
+test("itens vazios ou sincronização not_started mantêm o gate aberto", () => {
+  const emptyDetails = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: 0,
+    itemSyncStatus: "complete",
+  });
+  const notStarted = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: 3,
+    itemSyncStatus: "not_started",
+  });
+
+  assert.equal(emptyDetails.gate, "gap_no_items");
+  assert.equal(notStarted.gate, "gap_item_sync_not_started");
+});
+
+test("evidência agregada recusa estado de sync desconhecido e contagens inválidas", () => {
+  assert.throws(() => buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: 1,
+    itemSyncStatus: "unknown",
+  }), /estado agregado/u);
+  assert.throws(() => buildRadarDetailsEvidence({ detailsRead: true, itemCount: -1 }), /contagem agregada/u);
+  assert.throws(() => buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: 1,
+    itemSyncStatus: "complete",
+    noSearchResult: true,
+  }), /busca sem resultados/u);
+  assert.throws(() => formatRadarDetailsEvidence({
+    details_read: true,
+    item_count: 0,
+    item_sync_status: "complete",
+    gate: "satisfied",
+  }), /incompatível com os dados/u);
+});
+
 test("aceita o estado de itens not_started retornado pelo Engine", async () => {
   const id = "00000000-0-000006/2026";
   const summary = await readRadarDetails(response(200, {
@@ -412,6 +492,25 @@ test("aceita o estado de itens not_started retornado pelo Engine", async () => {
   }), id);
 
   assert.equal(summary.itemSyncStatus, "not_started");
+});
+
+test("aceita detalhes válidos sem itens, mas mantém a evidência como lacuna", async () => {
+  const id = "00000000-0-000008/2026";
+  const details = await readRadarDetails(response(200, {
+    status: "available",
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [] },
+    itemSync: { status: "complete" },
+  }), id);
+  const evidence = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: details.itemCount,
+    itemSyncStatus: details.itemSyncStatus,
+  });
+
+  assert.deepEqual(details, { catalogSource: "ubuntu", itemCount: 0, itemSyncStatus: "complete" });
+  assert.equal(evidence.gate, "gap_no_items");
 });
 
 test("rejeita detalhes de outra contratação, outra origem ou estado de itens desconhecido", async () => {
@@ -434,5 +533,17 @@ test("rejeita detalhes de outra contratação, outra origem ou estado de itens d
   await assert.rejects(
     readRadarDetails(response(200, { ...payload, itemSync: { status: "unknown" } }), id),
     /estado de itens desconhecido/u,
+  );
+  await assert.rejects(
+    readRadarDetails(response(200, { ...payload, status: "unavailable" }), id),
+    /não correspondem/u,
+  );
+  await assert.rejects(
+    readRadarDetails(response(200, { ...payload, contract: { numeroControlePNCP: "" } }), id),
+    /não correspondem/u,
+  );
+  await assert.rejects(
+    readRadarDetails(response(200, { ...payload, items: { items: {} } }), id),
+    /estrutura incompatível/u,
   );
 });
