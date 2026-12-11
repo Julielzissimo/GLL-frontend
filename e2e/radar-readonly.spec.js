@@ -2,8 +2,11 @@ import { test } from "@playwright/test";
 import {
   assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
+  assertRadarSearchPageSequence,
+  buildRadarReadOnlyDetailsPayload,
   buildRadarReadOnlySearchPayload,
   postWithoutRedirects,
+  readRadarDetails,
   readRadarSearchPage,
 } from "./radar-readonly-contract.js";
 
@@ -36,8 +39,30 @@ function assertHomologTarget(baseUrl, runtime) {
   return runtime;
 }
 
-async function callRadarSearch(requestContext, endpoint, headers, pageNumber) {
-  const payload = buildRadarReadOnlySearchPayload(pageNumber);
+function dateInSaoPaulo(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+function addCalendarDays(value, days) {
+  const date = new Date(value + "T00:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function radarBidPhaseRange() {
+  const bidPhaseFrom = dateInSaoPaulo(new Date());
+  return { bidPhaseFrom, bidPhaseTo: addCalendarDays(bidPhaseFrom, 30) };
+}
+
+async function callRadarSearch(requestContext, endpoint, headers, pageNumber, dateRange) {
+  const payload = buildRadarReadOnlySearchPayload(pageNumber, dateRange);
   const response = await postWithoutRedirects(
     requestContext,
     endpoint,
@@ -55,7 +80,32 @@ async function callRadarSearch(requestContext, endpoint, headers, pageNumber) {
         return null;
       }
     },
-  }, pageNumber);
+  }, pageNumber, dateRange);
+}
+
+async function callRadarDetails(requestContext, endpoint, headers, numberControlPncp) {
+  const response = await postWithoutRedirects(
+    requestContext,
+    endpoint,
+    {
+      headers,
+      data: buildRadarReadOnlyDetailsPayload(numberControlPncp),
+      timeout: 30_000,
+    },
+    "A leitura dos detalhes e itens do Radar não foi concluída.",
+  );
+
+  return readRadarDetails({
+    ok: response.ok(),
+    status: response.status(),
+    json: async () => {
+      try {
+        return await response.json();
+      } catch {
+        return null;
+      }
+    },
+  }, numberControlPncp);
 }
 
 test("busca Radar autenticada de homologação é somente leitura e confirma a origem", async ({ page, request }) => {
@@ -113,6 +163,17 @@ test("busca Radar autenticada de homologação é somente leitura e confirma a o
     Authorization: "Bearer " + session.access_token,
     "Content-Type": "application/json",
   };
-  await callRadarSearch(request, endpoint, headers, 1);
-  await callRadarSearch(request, endpoint, headers, 2);
+  const dateRange = radarBidPhaseRange();
+  const page1 = await callRadarSearch(request, endpoint, headers, 1, dateRange);
+  const page2 = await callRadarSearch(request, endpoint, headers, 2, dateRange);
+  assertRadarSearchPageSequence(page1, page2);
+  const firstResultId = page1.firstResultNumberControlPncp ?? page2.firstResultNumberControlPncp;
+  if (firstResultId) {
+    await callRadarDetails(
+      request,
+      supabaseBaseUrl + "/functions/v1/radar-details",
+      headers,
+      firstResultId,
+    );
+  }
 });

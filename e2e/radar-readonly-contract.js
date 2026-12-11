@@ -34,11 +34,33 @@ export function assertHomologSupabaseUrl(value) {
   return target.origin;
 }
 
-export function buildRadarReadOnlySearchPayload(page) {
+function isCalendarDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function calendarDateInSaoPaulo(timestamp) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
+export function buildRadarReadOnlySearchPayload(page, { bidPhaseFrom, bidPhaseTo } = {}) {
   if (!Number.isSafeInteger(page) || page < 1) {
     throw new TypeError("A página da pesquisa Radar deve ser um inteiro positivo.");
   }
-  return {
+  if ((bidPhaseFrom === undefined) !== (bidPhaseTo === undefined)
+    || (bidPhaseFrom !== undefined
+      && (!isCalendarDate(bidPhaseFrom) || !isCalendarDate(bidPhaseTo) || bidPhaseFrom > bidPhaseTo))) {
+    throw new TypeError("O período da fase de lances é inválido.");
+  }
+  const payload = {
     action: "search",
     dateFilterMode: "bid_phase",
     proposalReceiptState: "open",
@@ -49,6 +71,18 @@ export function buildRadarReadOnlySearchPayload(page) {
     modalities: [6, 8, 9],
     refreshCoverage: false,
   };
+  if (bidPhaseFrom !== undefined) {
+    payload.bidPhaseFrom = bidPhaseFrom;
+    payload.bidPhaseTo = bidPhaseTo;
+  }
+  return payload;
+}
+
+export function buildRadarReadOnlyDetailsPayload(numberControlPncp) {
+  if (typeof numberControlPncp !== "string" || !numberControlPncp.trim()) {
+    throw new TypeError("O identificador PNCP dos detalhes é obrigatório.");
+  }
+  return { action: "details", numberControlPncp: numberControlPncp.trim() };
 }
 
 export async function postWithoutRedirects(requestContext, endpoint, options, failureMessage) {
@@ -72,7 +106,7 @@ export function assertRadarAuthenticationSucceeded(response) {
   }
 }
 
-export async function readRadarSearchPage(response, expectedPage) {
+export async function readRadarSearchPage(response, expectedPage, dateRange = null) {
   if (!response || typeof response.ok !== "boolean") {
     throw new Error("A pesquisa Radar não retornou uma resposta HTTP válida.");
   }
@@ -94,6 +128,25 @@ export async function readRadarSearchPage(response, expectedPage) {
     || typeof result.numberControlPncp !== "string"
     || result.numberControlPncp.trim().length === 0)) {
     throw new Error("A pesquisa Radar retornou itens incompatíveis.");
+  }
+  const bidPhaseTimestamps = [];
+  if (dateRange) {
+    let previousTimestamp = Number.POSITIVE_INFINITY;
+    for (const result of payload.results) {
+      const value = result.bidPhaseStartAt;
+      const timestamp = typeof value === "string" ? Date.parse(value) : Number.NaN;
+      const date = Number.isFinite(timestamp) ? calendarDateInSaoPaulo(timestamp) : "";
+      if (result.bidPhaseDateStatus === "ambiguous"
+        || !Number.isFinite(timestamp) || !isCalendarDate(date)
+        || date < dateRange.bidPhaseFrom || date > dateRange.bidPhaseTo) {
+        throw new Error("A pesquisa Radar retornou data da fase de lances ausente, ambígua ou fora do período.");
+      }
+      if (timestamp > previousTimestamp) {
+        throw new Error("A pesquisa Radar não respeitou a ordenação decrescente da fase de lances.");
+      }
+      previousTimestamp = timestamp;
+      bidPhaseTimestamps.push(timestamp);
+    }
   }
 
   const pagination = payload.pagination;
@@ -129,12 +182,80 @@ export async function readRadarSearchPage(response, expectedPage) {
     throw new Error("A origem Ubuntu do catálogo não foi comprovada pelo contrato.");
   }
 
-  return Object.freeze({
+  const summary = {
     page: pagination.page,
     pageSize: pagination.pageSize,
     totalCount: pagination.totalCount,
     hasMore: pagination.hasMore,
     resultCount: payload.results.length,
     catalogSource: metadata.catalogSource,
+  };
+  Object.defineProperty(summary, "firstResultNumberControlPncp", {
+    value: payload.results[0]?.numberControlPncp ?? null,
+    enumerable: false,
+  });
+  Object.defineProperty(summary, "firstBidPhaseTimestamp", {
+    value: bidPhaseTimestamps[0] ?? null,
+    enumerable: false,
+  });
+  Object.defineProperty(summary, "lastBidPhaseTimestamp", {
+    value: bidPhaseTimestamps.at(-1) ?? null,
+    enumerable: false,
+  });
+  return Object.freeze(summary);
+}
+
+export function assertRadarSearchPageSequence(previousPage, nextPage) {
+  if (previousPage?.page !== 1 || nextPage?.page !== 2) {
+    throw new Error("A pesquisa Radar não avançou na sequência de páginas esperada.");
+  }
+  if (previousPage.lastBidPhaseTimestamp !== null && nextPage.firstBidPhaseTimestamp !== null
+    && nextPage.firstBidPhaseTimestamp > previousPage.lastBidPhaseTimestamp) {
+    throw new Error("A paginação Radar não preservou a ordenação da fase de lances.");
+  }
+}
+
+export async function readRadarDetails(response, expectedNumberControlPncp) {
+  if (!response || typeof response.ok !== "boolean") {
+    throw new Error("A leitura dos detalhes do Radar não retornou uma resposta HTTP válida.");
+  }
+  if (!response.ok) {
+    const status = Number.isSafeInteger(response.status) ? response.status : 0;
+    throw new Error("A leitura dos detalhes do Radar falhou (HTTP " + status + ").");
+  }
+
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("A leitura dos detalhes do Radar retornou JSON inválido.");
+  }
+  if (!isRecord(payload)
+    || payload.status !== "available"
+    || !isRecord(payload.contract)
+    || payload.contract.numeroControlePNCP !== expectedNumberControlPncp) {
+    throw new Error("Os detalhes do Radar não correspondem ao resultado da pesquisa.");
+  }
+  if (payload.catalogSource !== "ubuntu") {
+    throw new Error("A origem Ubuntu dos detalhes não foi comprovada pelo contrato.");
+  }
+
+  if (!isRecord(payload.items) || !Array.isArray(payload.items.items)) {
+    throw new Error("Os itens dos detalhes do Radar retornaram uma estrutura incompatível.");
+  }
+  const itemRows = payload.items.items;
+  if (itemRows.some((item) => !isRecord(item))) {
+    throw new Error("Os itens dos detalhes do Radar retornaram uma estrutura incompatível.");
+  }
+  const itemSyncStatus = payload.itemSync?.status;
+  if (itemSyncStatus !== undefined && itemSyncStatus !== null
+    && !["not_started", "pending", "processing", "complete", "partial", "failed"].includes(itemSyncStatus)) {
+    throw new Error("Os detalhes do Radar retornaram um estado de itens desconhecido.");
+  }
+
+  return Object.freeze({
+    catalogSource: payload.catalogSource,
+    itemCount: Array.isArray(itemRows) ? itemRows.length : null,
+    itemSyncStatus: typeof itemSyncStatus === "string" ? itemSyncStatus : null,
   });
 }

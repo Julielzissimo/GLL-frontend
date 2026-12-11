@@ -154,6 +154,31 @@ test("preserva filtros oficiais e paginação sem enviar seletor de plataforma",
   assert.equal(payload.bidPhaseTo, "2026-10-10");
 });
 
+test("mantém os dois limites inclusivos na data da fase de lances", () => {
+  const payload = buildRadarSearchPayload({
+    modalities: [6],
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
+    sortBy: "bidPhaseStartAt",
+    sortDirection: "desc",
+    proposalsEndFrom: "2026-01-01",
+    proposalsEndTo: "2026-01-31",
+    publishedFrom: "2026-02-01",
+    publishedTo: "2026-02-28",
+  }, { page: 2 });
+
+  assert.equal(payload.dateFilterMode, "bid_phase");
+  assert.equal(payload.bidPhaseFrom, "2026-12-01");
+  assert.equal(payload.bidPhaseTo, "2026-12-31");
+  assert.equal(payload.sortBy, "bidPhaseStartAt");
+  assert.equal(payload.sortDirection, "desc");
+  assert.equal(payload.page, 2);
+  assert.equal("proposalsEndFrom" in payload, false);
+  assert.equal("proposalsEndTo" in payload, false);
+  assert.equal("publishedFrom" in payload, false);
+  assert.equal("publishedTo" in payload, false);
+});
+
 test("resume o estado da plataforma nos cards de resultados sem exibir confiança", () => {
   assert.deepEqual(radarPlatformSummary({ platformStatus: "identified", platformName: "Licitanet" }), {
     label: "Licitanet", note: "",

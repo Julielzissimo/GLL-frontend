@@ -5,8 +5,11 @@ import { request as playwrightRequest } from "@playwright/test";
 import {
   assertRadarAuthenticationSucceeded,
   assertHomologSupabaseUrl,
+  assertRadarSearchPageSequence,
+  buildRadarReadOnlyDetailsPayload,
   buildRadarReadOnlySearchPayload,
   postWithoutRedirects,
+  readRadarDetails,
   readRadarSearchPage,
 } from "../e2e/radar-readonly-contract.js";
 
@@ -193,7 +196,10 @@ test("307 e 308 não encaminham body nem headers autenticados a um destino secun
 });
 
 test("payload usa pesquisa pela fase de lances e desativa qualquer atualização", () => {
-  const payload = buildRadarReadOnlySearchPayload(2);
+  const payload = buildRadarReadOnlySearchPayload(2, {
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
+  });
 
   assert.deepEqual(payload, {
     action: "search",
@@ -201,6 +207,8 @@ test("payload usa pesquisa pela fase de lances e desativa qualquer atualização
     proposalReceiptState: "open",
     page: 2,
     pageSize: 50,
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
     sortBy: "bidPhaseStartAt",
     sortDirection: "desc",
     modalities: [6, 8, 9],
@@ -209,6 +217,22 @@ test("payload usa pesquisa pela fase de lances e desativa qualquer atualização
   assert.equal("publishedFrom" in payload, false);
   assert.equal("publishedTo" in payload, false);
   assert.throws(() => buildRadarReadOnlySearchPayload(0), /inteiro positivo/u);
+  assert.throws(() => buildRadarReadOnlySearchPayload(1, {
+    bidPhaseFrom: "2026-12-31",
+    bidPhaseTo: "2026-12-01",
+  }), /período.*inválido/u);
+  assert.throws(() => buildRadarReadOnlySearchPayload(1, {
+    bidPhaseFrom: "2026-02-30",
+    bidPhaseTo: "2026-03-01",
+  }), /período.*inválido/u);
+});
+
+test("payload de detalhes solicita somente leitura do contrato e dos itens", () => {
+  assert.deepEqual(buildRadarReadOnlyDetailsPayload("  00000000-0-000001/2026  "), {
+    action: "details",
+    numberControlPncp: "00000000-0-000001/2026",
+  });
+  assert.throws(() => buildRadarReadOnlyDetailsPayload("  "), /obrigatório/u);
 });
 
 test("aceita resposta vazia válida sem incluir dados de editais no resumo", async () => {
@@ -262,6 +286,83 @@ test("rejeita formato ou número de página incompatível", async () => {
     readRadarSearchPage(response(200, validPayload(1)), 2),
     /paginação incompatível/u,
   );
+  const incompleteFullPage = validPayload();
+  incompleteFullPage.results = [{ numberControlPncp: "00000000-0-000001/2026" }];
+  incompleteFullPage.pagination.hasMore = true;
+  await assert.rejects(
+    readRadarSearchPage(response(200, incompleteFullPage), 1),
+    /paginação incompatível/u,
+  );
+});
+
+test("aceita data da fase ausente ou ambígua sem usar a data final das propostas", async () => {
+  const payload = validPayload();
+  payload.results = [
+    {
+      numberControlPncp: "00000000-0-000001/2026",
+      bidPhaseStartAt: "2026-12-15T12:00:00Z",
+      bidPhaseDateStatus: "ambiguous",
+      proposalsEndAt: "2026-12-31T23:59:00Z",
+    },
+  ];
+  await assert.rejects(
+    readRadarSearchPage(response(200, payload), 1, {
+      bidPhaseFrom: "2026-12-01",
+      bidPhaseTo: "2026-12-31",
+    }),
+    /ausente, ambígua ou fora do período/u,
+  );
+  assert.equal("publishedFrom" in buildRadarReadOnlySearchPayload(1, {
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
+  }), false);
+});
+
+test("compara o instante UTC com o dia civil de São Paulo no limite inclusivo", async () => {
+  const payload = validPayload();
+  payload.results = [{
+    numberControlPncp: "00000000-0-000005/2026",
+    bidPhaseStartAt: "2027-01-01T02:30:00Z",
+  }];
+
+  const summary = await readRadarSearchPage(response(200, payload), 1, {
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
+  });
+  assert.equal(summary.resultCount, 1);
+});
+
+test("inclui os limites do período e mantém a ordem decrescente entre páginas", async () => {
+  const from = "2026-12-01";
+  const to = "2026-12-31";
+  const firstPayload = validPayload(1);
+  firstPayload.pagination.hasMore = true;
+  firstPayload.results = Array.from({ length: 50 }, (_, index) => ({
+    numberControlPncp: "00000000-0-" + String(index + 1).padStart(6, "0") + "/2026",
+    bidPhaseStartAt: index === 0 ? "2027-01-01T02:59:00Z" : "2026-12-01T03:00:00Z",
+  }));
+  const secondPayload = validPayload(2);
+  secondPayload.results = [
+    { numberControlPncp: "00000000-0-000003/2026", bidPhaseStartAt: "2026-12-01T03:00:00Z" },
+  ];
+  const page1 = await readRadarSearchPage(response(200, firstPayload), 1, {
+    bidPhaseFrom: from,
+    bidPhaseTo: to,
+  });
+  const page2 = await readRadarSearchPage(response(200, secondPayload), 2, {
+    bidPhaseFrom: from,
+    bidPhaseTo: to,
+  });
+
+  assertRadarSearchPageSequence(page1, page2);
+  await assert.rejects(
+    readRadarSearchPage(response(200, {
+      ...validPayload(1),
+      results: [{ numberControlPncp: "00000000-0-000004/2026", bidPhaseStartAt: "2027-01-01T03:00:00Z" }],
+    }), 1, { bidPhaseFrom: from, bidPhaseTo: to }),
+    /fora do período/u,
+  );
+  assert.throws(() => assertRadarSearchPageSequence(page2, page1), /sequência de páginas/u);
 });
 
 test("resume somente metadados estruturais dos resultados", async () => {
@@ -277,5 +378,61 @@ test("resume somente metadados estruturais dos resultados", async () => {
   await assert.rejects(
     readRadarSearchPage(response(200, payload), 1),
     /itens incompatíveis/u,
+  );
+});
+
+test("valida detalhes, itens e origem Ubuntu sem devolver conteúdo do edital", async () => {
+  const id = "00000000-0-000001/2026";
+  const payload = {
+    status: "available",
+    numberControlPncp: id,
+    contract: { numeroControlePNCP: id, objeto: "CONTEUDO-FICTICIO-NAO-REGISTRAR" },
+    catalogSource: "ubuntu",
+    items: { items: [{ number: 1, description: "CONTEUDO-FICTICIO-NAO-REGISTRAR" }] },
+    itemSync: { status: "complete" },
+  };
+  const summary = await readRadarDetails(response(200, payload), id);
+
+  assert.deepEqual(summary, {
+    catalogSource: "ubuntu",
+    itemCount: 1,
+    itemSyncStatus: "complete",
+  });
+  assert.equal(JSON.stringify(summary).includes("CONTEUDO-FICTICIO-NAO-REGISTRAR"), false);
+});
+
+test("aceita o estado de itens not_started retornado pelo Engine", async () => {
+  const id = "00000000-0-000006/2026";
+  const summary = await readRadarDetails(response(200, {
+    status: "available",
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [] },
+    itemSync: { status: "not_started" },
+  }), id);
+
+  assert.equal(summary.itemSyncStatus, "not_started");
+});
+
+test("rejeita detalhes de outra contratação, outra origem ou estado de itens desconhecido", async () => {
+  const id = "00000000-0-000001/2026";
+  const payload = {
+    status: "available",
+    numberControlPncp: id,
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [] },
+  };
+  await assert.rejects(
+    readRadarDetails(response(200, payload), "00000000-0-000002/2026"),
+    /não correspondem/u,
+  );
+  await assert.rejects(
+    readRadarDetails(response(200, { ...payload, catalogSource: "neon" }), id),
+    /origem Ubuntu/u,
+  );
+  await assert.rejects(
+    readRadarDetails(response(200, { ...payload, itemSync: { status: "unknown" } }), id),
+    /estado de itens desconhecido/u,
   );
 });
