@@ -29,6 +29,7 @@ function gapMessage(gate) {
     gap_details_unread: "Os detalhes e itens não foram comprovados; o gate permanece aberto.",
     gap_no_items: "Os detalhes não continham itens; o gate de leitura real de itens permanece aberto.",
     gap_item_sync_not_started: "A sincronização de itens ainda não começou; o gate permanece aberto.",
+    gap_item_sync_unconfirmed: "O estado da sincronização de itens não foi comprovado; o gate permanece aberto.",
   };
   return messages[gate] ?? "O gate de leitura real de itens permanece aberto.";
 }

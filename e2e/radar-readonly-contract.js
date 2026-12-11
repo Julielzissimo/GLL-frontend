@@ -291,6 +291,7 @@ export function buildRadarDetailsEvidence({
   else if (!detailsRead) gate = "gap_details_unread";
   else if (itemCount === 0) gate = "gap_no_items";
   else if (itemSyncStatus === "not_started") gate = "gap_item_sync_not_started";
+  else if (itemSyncStatus === null) gate = "gap_item_sync_unconfirmed";
   else gate = "satisfied";
 
   return Object.freeze({
@@ -309,6 +310,7 @@ export function formatRadarDetailsEvidence(evidence) {
     "gap_details_unread",
     "gap_no_items",
     "gap_item_sync_not_started",
+    "gap_item_sync_unconfirmed",
   ]);
   const validStatuses = new Set(["not_started", "pending", "processing", "complete", "partial", "failed"]);
   if (!isRecord(evidence)

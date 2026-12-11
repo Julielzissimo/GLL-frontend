@@ -460,12 +460,83 @@ test("itens vazios ou sincronização not_started mantêm o gate aberto", () => 
   assert.equal(notStarted.gate, "gap_item_sync_not_started");
 });
 
+test("estado itemSync ausente é aceito como resposta válida, mas não comprova o gate", async () => {
+  const id = "00000000-0-000009/2026";
+  const payload = {
+    status: "available",
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [{ number: 1 }] },
+  };
+  const details = await readRadarDetails(response(200, payload), id);
+  const evidence = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: details.itemCount,
+    itemSyncStatus: details.itemSyncStatus,
+  });
+
+  assert.equal(details.itemSyncStatus, null);
+  assert.deepEqual(evidence, {
+    details_read: true,
+    item_count: 1,
+    item_sync_status: null,
+    gate: "gap_item_sync_unconfirmed",
+  });
+});
+
+test("estado itemSync explicitamente null é aceito, mas não comprova o gate", async () => {
+  const id = "00000000-0-000010/2026";
+  const details = await readRadarDetails(response(200, {
+    status: "available",
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [{ number: 1 }] },
+    itemSync: { status: null },
+  }), id);
+  const evidence = buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: details.itemCount,
+    itemSyncStatus: details.itemSyncStatus,
+  });
+
+  assert.equal(details.itemSyncStatus, null);
+  assert.equal(evidence.gate, "gap_item_sync_unconfirmed");
+  assert.match(formatRadarDetailsEvidence(evidence), /item_sync_status: null/u);
+});
+
+test("preserva estados de sincronização válidos definidos no contrato", async () => {
+  const validStatuses = ["pending", "processing", "complete", "partial", "failed"];
+  for (const [index, status] of validStatuses.entries()) {
+    const id = "00000000-0-" + String(index + 11).padStart(6, "0") + "/2026";
+    const details = await readRadarDetails(response(200, {
+      status: "available",
+      contract: { numeroControlePNCP: id },
+      catalogSource: "ubuntu",
+      items: { items: [{ number: 1 }] },
+      itemSync: { status },
+    }), id);
+    const evidence = buildRadarDetailsEvidence({
+      detailsRead: true,
+      itemCount: details.itemCount,
+      itemSyncStatus: details.itemSyncStatus,
+    });
+
+    assert.equal(details.itemSyncStatus, status);
+    assert.equal(evidence.gate, "satisfied");
+  }
+});
+
 test("evidência agregada recusa estado de sync desconhecido e contagens inválidas", () => {
   assert.throws(() => buildRadarDetailsEvidence({
     detailsRead: true,
     itemCount: 1,
     itemSyncStatus: "unknown",
   }), /estado agregado/u);
+  assert.equal(buildRadarDetailsEvidence({
+    detailsRead: true,
+    itemCount: 1,
+    itemSyncStatus: undefined,
+  }).gate, "gap_item_sync_unconfirmed");
   assert.throws(() => buildRadarDetailsEvidence({ detailsRead: true, itemCount: -1 }), /contagem agregada/u);
   assert.throws(() => buildRadarDetailsEvidence({
     detailsRead: true,
