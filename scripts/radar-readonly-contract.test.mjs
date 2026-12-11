@@ -318,6 +318,20 @@ test("aceita data da fase ausente ou ambígua sem usar a data final das proposta
   }), false);
 });
 
+test("compara o instante UTC com o dia civil de São Paulo no limite inclusivo", async () => {
+  const payload = validPayload();
+  payload.results = [{
+    numberControlPncp: "00000000-0-000005/2026",
+    bidPhaseStartAt: "2027-01-01T02:30:00Z",
+  }];
+
+  const summary = await readRadarSearchPage(response(200, payload), 1, {
+    bidPhaseFrom: "2026-12-01",
+    bidPhaseTo: "2026-12-31",
+  });
+  assert.equal(summary.resultCount, 1);
+});
+
 test("inclui os limites do período e mantém a ordem decrescente entre páginas", async () => {
   const from = "2026-12-01";
   const to = "2026-12-31";
@@ -325,11 +339,11 @@ test("inclui os limites do período e mantém a ordem decrescente entre páginas
   firstPayload.pagination.hasMore = true;
   firstPayload.results = Array.from({ length: 50 }, (_, index) => ({
     numberControlPncp: "00000000-0-" + String(index + 1).padStart(6, "0") + "/2026",
-    bidPhaseStartAt: (index === 0 ? to : from) + "T00:00:00Z",
+    bidPhaseStartAt: index === 0 ? "2027-01-01T02:59:00Z" : "2026-12-01T03:00:00Z",
   }));
   const secondPayload = validPayload(2);
   secondPayload.results = [
-    { numberControlPncp: "00000000-0-000003/2026", bidPhaseStartAt: from + "T00:00:00Z" },
+    { numberControlPncp: "00000000-0-000003/2026", bidPhaseStartAt: "2026-12-01T03:00:00Z" },
   ];
   const page1 = await readRadarSearchPage(response(200, firstPayload), 1, {
     bidPhaseFrom: from,
@@ -344,7 +358,7 @@ test("inclui os limites do período e mantém a ordem decrescente entre páginas
   await assert.rejects(
     readRadarSearchPage(response(200, {
       ...validPayload(1),
-      results: [{ numberControlPncp: "00000000-0-000004/2026", bidPhaseStartAt: "2027-01-01T00:00:00Z" }],
+      results: [{ numberControlPncp: "00000000-0-000004/2026", bidPhaseStartAt: "2027-01-01T03:00:00Z" }],
     }), 1, { bidPhaseFrom: from, bidPhaseTo: to }),
     /fora do período/u,
   );
@@ -385,6 +399,19 @@ test("valida detalhes, itens e origem Ubuntu sem devolver conteúdo do edital", 
     itemSyncStatus: "complete",
   });
   assert.equal(JSON.stringify(summary).includes("CONTEUDO-FICTICIO-NAO-REGISTRAR"), false);
+});
+
+test("aceita o estado de itens not_started retornado pelo Engine", async () => {
+  const id = "00000000-0-000006/2026";
+  const summary = await readRadarDetails(response(200, {
+    status: "available",
+    contract: { numeroControlePNCP: id },
+    catalogSource: "ubuntu",
+    items: { items: [] },
+    itemSync: { status: "not_started" },
+  }), id);
+
+  assert.equal(summary.itemSyncStatus, "not_started");
 });
 
 test("rejeita detalhes de outra contratação, outra origem ou estado de itens desconhecido", async () => {

@@ -40,6 +40,17 @@ function isCalendarDate(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function calendarDateInSaoPaulo(timestamp) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(timestamp));
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+
 export function buildRadarReadOnlySearchPayload(page, { bidPhaseFrom, bidPhaseTo } = {}) {
   if (!Number.isSafeInteger(page) || page < 1) {
     throw new TypeError("A página da pesquisa Radar deve ser um inteiro positivo.");
@@ -124,7 +135,7 @@ export async function readRadarSearchPage(response, expectedPage, dateRange = nu
     for (const result of payload.results) {
       const value = result.bidPhaseStartAt;
       const timestamp = typeof value === "string" ? Date.parse(value) : Number.NaN;
-      const date = typeof value === "string" ? value.slice(0, 10) : "";
+      const date = Number.isFinite(timestamp) ? calendarDateInSaoPaulo(timestamp) : "";
       if (result.bidPhaseDateStatus === "ambiguous"
         || !Number.isFinite(timestamp) || !isCalendarDate(date)
         || date < dateRange.bidPhaseFrom || date > dateRange.bidPhaseTo) {
@@ -238,7 +249,7 @@ export async function readRadarDetails(response, expectedNumberControlPncp) {
   }
   const itemSyncStatus = payload.itemSync?.status;
   if (itemSyncStatus !== undefined && itemSyncStatus !== null
-    && !["pending", "processing", "complete", "partial", "failed"].includes(itemSyncStatus)) {
+    && !["not_started", "pending", "processing", "complete", "partial", "failed"].includes(itemSyncStatus)) {
     throw new Error("Os detalhes do Radar retornaram um estado de itens desconhecido.");
   }
 
