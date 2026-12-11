@@ -259,3 +259,85 @@ export async function readRadarDetails(response, expectedNumberControlPncp) {
     itemSyncStatus: typeof itemSyncStatus === "string" ? itemSyncStatus : null,
   });
 }
+
+export function buildRadarDetailsEvidence({
+  detailsRead,
+  itemCount = null,
+  itemSyncStatus = null,
+  noSearchResult = false,
+}) {
+  if (typeof detailsRead !== "boolean" || typeof noSearchResult !== "boolean") {
+    throw new TypeError("O estado agregado da leitura Radar é inválido.");
+  }
+  if (itemCount !== null && (!Number.isSafeInteger(itemCount) || itemCount < 0)) {
+    throw new TypeError("A contagem agregada de itens Radar é inválida.");
+  }
+  if (itemSyncStatus !== null
+    && !["not_started", "pending", "processing", "complete", "partial", "failed"].includes(itemSyncStatus)) {
+    throw new TypeError("O estado agregado da sincronização Radar é inválido.");
+  }
+  if (noSearchResult && (detailsRead || itemCount !== null || itemSyncStatus !== null)) {
+    throw new TypeError("Uma busca sem resultados não pode declarar leitura de detalhes.");
+  }
+  if (!detailsRead && (itemCount !== null || itemSyncStatus !== null)) {
+    throw new TypeError("Uma leitura não comprovada não pode declarar dados agregados de itens.");
+  }
+  if (detailsRead && itemCount === null) {
+    throw new TypeError("Uma leitura de detalhes válida exige contagem agregada de itens.");
+  }
+
+  let gate;
+  if (noSearchResult) gate = "gap_no_search_result";
+  else if (!detailsRead) gate = "gap_details_unread";
+  else if (itemCount === 0) gate = "gap_no_items";
+  else if (itemSyncStatus === "not_started") gate = "gap_item_sync_not_started";
+  else if (itemSyncStatus === null) gate = "gap_item_sync_unconfirmed";
+  else gate = "satisfied";
+
+  return Object.freeze({
+    details_read: detailsRead,
+    item_count: itemCount,
+    item_sync_status: itemSyncStatus,
+    ...(noSearchResult ? { result: "no_search_result" } : {}),
+    gate,
+  });
+}
+
+export function formatRadarDetailsEvidence(evidence) {
+  const validGates = new Set([
+    "satisfied",
+    "gap_no_search_result",
+    "gap_details_unread",
+    "gap_no_items",
+    "gap_item_sync_not_started",
+    "gap_item_sync_unconfirmed",
+  ]);
+  const validStatuses = new Set(["not_started", "pending", "processing", "complete", "partial", "failed"]);
+  if (!isRecord(evidence)
+    || typeof evidence.details_read !== "boolean"
+    || !(evidence.item_count === null || (Number.isSafeInteger(evidence.item_count) && evidence.item_count >= 0))
+    || !(evidence.item_sync_status === null || validStatuses.has(evidence.item_sync_status))
+    || !validGates.has(evidence.gate)
+    || !(evidence.result === undefined || evidence.result === "no_search_result")) {
+    throw new TypeError("A evidência agregada do Radar é inválida.");
+  }
+  const expected = buildRadarDetailsEvidence({
+    detailsRead: evidence.details_read,
+    itemCount: evidence.item_count,
+    itemSyncStatus: evidence.item_sync_status,
+    noSearchResult: evidence.result === "no_search_result",
+  });
+  if (evidence.gate !== expected.gate) {
+    throw new TypeError("O gate da evidência agregada do Radar é incompatível com os dados.");
+  }
+  return [
+    "### Evidência agregada de detalhes e itens Radar",
+    "",
+    `- details_read: ${evidence.details_read}`,
+    `- item_count: ${evidence.item_count === null ? "null" : evidence.item_count}`,
+    `- item_sync_status: ${evidence.item_sync_status ?? "null"}`,
+    ...(evidence.result ? [`- result: ${evidence.result}`] : []),
+    `- gate: ${evidence.gate}`,
+    "",
+  ].join("\n");
+}

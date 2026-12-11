@@ -134,6 +134,8 @@ jobs:
             echo "- Execucao: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "- Run de backend verificado manualmente: ${BACKEND_SOURCE_RUN_URL}"
             echo "- A origem configurada no backend precisa ser confirmada na evidencia antes de executar esta consulta; este workflow nao consegue valida-la por API."
+            echo "- Evidencia agregada de detalhes/itens: details_read, item_count e item_sync_status; sem resultados, registra result=no_search_result."
+            echo "- O gate so passa com leitura validada, ao menos um item e estado de sincronizacao confirmado; resultado ausente, lista vazia, status ausente/null ou not_started registra a lacuna e falha o smoke."
             echo "- Busca autenticada Radar: ${TEST_OUTCOME:-nao executado}"
           } >> "$GITHUB_STEP_SUMMARY"
 
