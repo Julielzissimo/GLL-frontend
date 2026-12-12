@@ -7546,6 +7546,25 @@ function renderMetrics(items) {
   refs.metricTotalProfitMargin.className = "";
 }
 
+function preserveSelectableRowActionFocus(tbody, renderRows) {
+  const activeElement = document.activeElement;
+  const activeAction = activeElement?.closest?.("[data-selectable-row-action]");
+  const shouldRestoreFocus = activeAction && tbody.contains(activeAction);
+  const actionType = shouldRestoreFocus ? activeAction.dataset.selectableRowAction : null;
+  const rowId = shouldRestoreFocus ? activeAction.dataset.rowId : null;
+  const previousIndex = shouldRestoreFocus
+    ? Array.from(tbody.querySelectorAll("[data-selectable-row-action]")).indexOf(activeAction)
+    : -1;
+
+  renderRows();
+
+  if (!shouldRestoreFocus) return;
+  const actions = Array.from(tbody.querySelectorAll("[data-selectable-row-action]"));
+  const replacement = actions.find((action) => action.dataset.selectableRowAction === actionType && action.dataset.rowId === rowId)
+    || actions[Math.min(previousIndex, actions.length - 1)];
+  replacement?.focus({ preventScroll: true });
+}
+
 function renderItems(items) {
   const showWonItems = shouldUseWonItems();
   refs.itemWonHeader.classList.toggle("hidden", !showWonItems);
@@ -7554,35 +7573,37 @@ function renderItems(items) {
     refs.itemsTableBody.innerHTML = `<tr><td colspan="${showWonItems ? 12 : 11}">Nenhum item cadastrado.</td></tr>`;
     return;
   }
-  refs.itemsTableBody.innerHTML = items
-    .map((item) => {
-      const selected = Number(item.id) === Number(appState.currentItemId) ? " selected" : "";
-      const won = Boolean(Number(item.is_won));
-      const description = item.name || "";
-      const descriptionTooltip = description ? ` title="${escapeHtml(description)}"` : "";
-      const { manufacturer, model } = splitBrandModel(item.brand_model);
-      const wonClass = showWonItems && won ? " item-won" : "";
-      const wonCell = showWonItems
-        ? `<td class="item-won-cell"><input class="item-won-checkbox" type="checkbox" data-item-won="${item.id}" aria-label="Marcar item ${item.item_number} como vencido" ${won ? "checked" : ""} ${isCurrentBidReadOnly() ? "disabled" : ""} /></td>`
-        : "";
-      return `
-        <tr class="selectable${selected}${wonClass}" data-item-id="${item.id}">
-          <td>${item.item_number}</td>
-          <td><strong class="table-item-description"${descriptionTooltip}>${escapeHtml(description || "—")}</strong>${model ? `<small class="table-secondary">Modelo: ${escapeHtml(model)}</small>` : ""}</td>
-          <td>${escapeHtml(manufacturer || "—")}</td>
-          <td>${escapeHtml(item.sales_unit || "")}</td>
-          <td class="numeric">${item.required_quantity}</td>
-          <td class="numeric">${money(item.estimated_value)}</td>
-          <td class="numeric">${money(item.supplier_cost)}</td>
-          <td class="numeric">${money(item.max_acceptable_value)}</td>
-          <td class="numeric">${formatStoredProfitMargin(item)}</td>
-          <td class="numeric">${money(item.minimum_bid)}</td>
-          <td class="numeric">${formatStoredItemProfit(item)}</td>
-          ${wonCell}
-        </tr>
-      `;
-    })
-    .join("");
+  preserveSelectableRowActionFocus(refs.itemsTableBody, () => {
+    refs.itemsTableBody.innerHTML = items
+      .map((item) => {
+        const selected = Number(item.id) === Number(appState.currentItemId) ? " selected" : "";
+        const won = Boolean(Number(item.is_won));
+        const description = item.name || "";
+        const descriptionTooltip = description ? ` title="${escapeHtml(description)}"` : "";
+        const { manufacturer, model } = splitBrandModel(item.brand_model);
+        const wonClass = showWonItems && won ? " item-won" : "";
+        const wonCell = showWonItems
+          ? `<td class="item-won-cell"><input class="item-won-checkbox" type="checkbox" data-item-won="${item.id}" aria-label="Marcar item ${item.item_number} como vencido" ${won ? "checked" : ""} ${isCurrentBidReadOnly() ? "disabled" : ""} /></td>`
+          : "";
+        return `
+          <tr class="selectable${selected}${wonClass}" data-item-id="${item.id}">
+            <td><button class="selectable-row-action" type="button" data-selectable-row-action="item" data-row-id="${item.id}" aria-label="Selecionar item ${escapeHtml(item.item_number)}">${escapeHtml(item.item_number)}</button></td>
+            <td><strong class="table-item-description"${descriptionTooltip}>${escapeHtml(description || "—")}</strong>${model ? `<small class="table-secondary">Modelo: ${escapeHtml(model)}</small>` : ""}</td>
+            <td>${escapeHtml(manufacturer || "—")}</td>
+            <td>${escapeHtml(item.sales_unit || "")}</td>
+            <td class="numeric">${item.required_quantity}</td>
+            <td class="numeric">${money(item.estimated_value)}</td>
+            <td class="numeric">${money(item.supplier_cost)}</td>
+            <td class="numeric">${money(item.max_acceptable_value)}</td>
+            <td class="numeric">${formatStoredProfitMargin(item)}</td>
+            <td class="numeric">${money(item.minimum_bid)}</td>
+            <td class="numeric">${formatStoredItemProfit(item)}</td>
+            ${wonCell}
+          </tr>
+        `;
+      })
+      .join("");
+  });
 
   refs.itemsTableBody.querySelectorAll("[data-item-id]").forEach((row) => {
     row.addEventListener("click", () => loadItem(Number(row.dataset.itemId)));
@@ -7791,19 +7812,21 @@ function renderDocuments(documents) {
     refs.documentsTableBody.innerHTML = `<tr><td colspan="3">Nenhum documento cadastrado.</td></tr>`;
     return;
   }
-  refs.documentsTableBody.innerHTML = documents
-    .map((documentRow) => {
-      const selected = Number(documentRow.id) === Number(appState.currentDocumentId) ? " selected" : "";
-      const warning = documentRow.has_document ? "" : " warning-row";
-      return `
-        <tr class="selectable${selected}${warning}" data-document-id="${documentRow.id}">
-          <td>${escapeHtml(documentRow.document_type || "")}</td>
-          <td>${escapeHtml(documentRow.description || "")}</td>
-          <td>${documentRow.has_document ? "Sim" : "Não"}</td>
-        </tr>
-      `;
-    })
-    .join("");
+  preserveSelectableRowActionFocus(refs.documentsTableBody, () => {
+    refs.documentsTableBody.innerHTML = documents
+      .map((documentRow) => {
+        const selected = Number(documentRow.id) === Number(appState.currentDocumentId) ? " selected" : "";
+        const warning = documentRow.has_document ? "" : " warning-row";
+        return `
+          <tr class="selectable${selected}${warning}" data-document-id="${documentRow.id}">
+            <td><button class="selectable-row-action" type="button" data-selectable-row-action="document" data-row-id="${documentRow.id}" aria-label="Selecionar documento ${escapeHtml(documentRow.document_type || "sem tipo")}">${escapeHtml(documentRow.document_type || "")}</button></td>
+            <td>${escapeHtml(documentRow.description || "")}</td>
+            <td>${documentRow.has_document ? "Sim" : "Não"}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  });
 
   refs.documentsTableBody.querySelectorAll("[data-document-id]").forEach((row) => {
     row.addEventListener("click", () => loadDocument(Number(row.dataset.documentId)));
@@ -7880,18 +7903,20 @@ function renderFailures(failures) {
     refs.failuresTableBody.innerHTML = `<tr><td colspan="3">Nenhuma falha cadastrada.</td></tr>`;
     return;
   }
-  refs.failuresTableBody.innerHTML = failures
-    .map((failure) => {
-      const selected = Number(failure.id) === Number(appState.currentFailureId) ? " selected" : "";
-      return `
-        <tr class="selectable${selected}" data-failure-id="${failure.id}">
-          <td>${escapeHtml(failure.failure_type || "")}</td>
-          <td>${escapeHtml(failure.description || "")}</td>
-          <td>${escapeHtml(failure.action_plan || "")}</td>
-        </tr>
-      `;
-    })
-    .join("");
+  preserveSelectableRowActionFocus(refs.failuresTableBody, () => {
+    refs.failuresTableBody.innerHTML = failures
+      .map((failure) => {
+        const selected = Number(failure.id) === Number(appState.currentFailureId) ? " selected" : "";
+        return `
+          <tr class="selectable${selected}" data-failure-id="${failure.id}">
+            <td><button class="selectable-row-action" type="button" data-selectable-row-action="failure" data-row-id="${failure.id}" aria-label="Selecionar falha ${escapeHtml(failure.failure_type || "sem tipo")}">${escapeHtml(failure.failure_type || "")}</button></td>
+            <td>${escapeHtml(failure.description || "")}</td>
+            <td>${escapeHtml(failure.action_plan || "")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  });
 
   refs.failuresTableBody.querySelectorAll("[data-failure-id]").forEach((row) => {
     row.addEventListener("click", () => loadFailure(Number(row.dataset.failureId)));

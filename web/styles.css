@@ -2035,6 +2035,22 @@ tr.selectable {
   cursor: pointer;
 }
 
+.selectable-row-action {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.selectable-row-action:focus-visible {
+  outline: 2px solid var(--gll-focus);
+  outline-offset: 2px;
+}
+
 tr.selectable:hover,
 tr.selected {
   background: var(--gll-info-bg);
