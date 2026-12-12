@@ -3609,6 +3609,52 @@ textarea[aria-invalid="true"]:focus {
   white-space: nowrap;
 }
 
+.bids-table th:nth-child(3),
+.bids-table td.bid-session-cell {
+  min-width: 10rem;
+}
+
+.bid-session-cell {
+  white-space: nowrap;
+}
+
+.bid-session-date,
+.bid-session-time {
+  display: block;
+}
+
+.bids-table th:last-child,
+.bids-table td.bid-row-action-cell {
+  position: sticky;
+  right: 0;
+  width: 48px;
+  min-width: 48px;
+  padding-inline: var(--space-sm);
+  text-align: center;
+}
+
+.bids-table th:last-child {
+  z-index: var(--z-menu);
+  background: var(--gll-paper-muted);
+  box-shadow: -1px 0 0 var(--gll-line), -8px 0 12px -10px var(--gll-ink);
+}
+
+.bids-table td.bid-row-action-cell {
+  z-index: var(--z-sticky);
+  background: var(--gll-paper);
+  box-shadow: -1px 0 0 var(--gll-line), -8px 0 12px -10px var(--gll-ink);
+}
+
+.bids-table .bid-row:hover td.bid-row-action-cell,
+.bids-table .bid-row.active td.bid-row-action-cell {
+  background: var(--gll-paper-muted);
+}
+
+.bids-table .row-action:focus-visible {
+  outline: 2px solid var(--gll-focus);
+  outline-offset: 2px;
+}
+
 .bids-table td.numeric {
   overflow-wrap: normal;
   white-space: nowrap;
