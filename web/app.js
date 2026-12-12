@@ -3293,7 +3293,7 @@ function updateFilterStatusSummary() {
 }
 
 function setBidType(value) {
-  const normalizedValue = String(value || "");
+  const normalizedValue = normalizeBidType(value);
   const options = refs.bidTypeGroup.querySelector(".bid-type-options");
   options?.querySelector("[data-dynamic-bid-type]")?.remove();
   const isSupportedType = BID_TYPE_OPTIONS.includes(normalizedValue);
@@ -3327,7 +3327,19 @@ function selectedBidType() {
 }
 
 function bidTypeLabel(value) {
-  return BID_TYPE_LABELS[value] || String(value || "");
+  const normalizedValue = normalizeBidType(value);
+  return BID_TYPE_LABELS[normalizedValue] || normalizedValue;
+}
+
+function normalizeBidType(value) {
+  const text = String(value || "").trim();
+  const comparable = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .toLocaleLowerCase("pt-BR");
+  return comparable === "pregao eletronico" ? BID_TYPE_OPTIONS[0] : text;
 }
 
 function optionList(values) {
@@ -9577,7 +9589,7 @@ function normalizeBidRecord(record) {
     delivery_place: record.delivery_place || "",
     edital_link: record.edital_link || "",
     public_session_link: record.public_session_link || "",
-    bid_type: record.bid_type || "",
+    bid_type: normalizeBidType(record.bid_type || ""),
     proposal_deadline: record.proposal_deadline || "",
     has_guarantee_deposit: Boolean(record.has_guarantee_deposit),
     status: normalizeBidStatus(record.status),
