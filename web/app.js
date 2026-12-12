@@ -6656,12 +6656,12 @@ function renderBids() {
         <tr class="selectable bid-row${active}" data-bid-id="${escapeHtml(bid.id)}" tabindex="0">
           <td><div class="bid-number-cell"><strong class="table-link">${escapeHtml(bidDisplayNumber(bid))}</strong><span class="creator-tag compact">${creatorTagMarkup(bid)}</span></div></td>
           <td>${escapeHtml(bid.buyer_agency || "")}</td>
-          <td>${formatDateTime(bid.session_datetime)}</td>
+          <td class="bid-session-cell">${bidSessionDateTimeMarkup(bid.session_datetime)}</td>
           <td>${GLLDesignSystem.COMPONENTS.statusBadge({ status: normalizeBidStatus(bid.status), label: statusDisplay(bid.status) })}</td>
           <td class="numeric">${summary.itemCount}</td>
           <td class="numeric"><strong>${money(summary.totalFinal)}</strong></td>
           <td class="numeric">${totalProfit === null ? "—" : `<strong>${money(totalProfit)}</strong>`}</td>
-          <td><button class="icon-button row-action" type="button" aria-label="Abrir ${escapeHtml(bidDisplayNumber(bid))}">→</button></td>
+          <td class="bid-row-action-cell"><button class="icon-button row-action" type="button" aria-label="Abrir ${escapeHtml(bidDisplayNumber(bid))}">→</button></td>
         </tr>
       `;
     })
@@ -6673,6 +6673,13 @@ function renderBids() {
       if (event.key === "Enter" || event.key === " ") loadBid(row.dataset.bidId);
     });
   });
+}
+
+function bidSessionDateTimeMarkup(value) {
+  const formatted = formatDateTime(value);
+  if (!formatted) return "";
+  const [date, time] = formatted.split(", ", 2);
+  return `<span class="bid-session-date">${escapeHtml(date)}</span>${time ? `<span class="bid-session-time">${escapeHtml(time)}</span>` : ""}`;
 }
 
 function clearFilters() {
