@@ -370,6 +370,18 @@ test("pesquisa dinâmica localiza edital por órgão, modalidade, número e praz
   assert.equal(app.bidMatchesSearch(bid, ""), true);
 });
 
+test("modalidades equivalentes de pregão eletrônico são tratadas como um único tipo", () => {
+  const app = client();
+  const canonical = "Pregao Eletronico";
+
+  for (const value of ["Pregao Eletronico", "Pregão Eletrônico", "Pregão - Eletrônico"]) {
+    assert.equal(app.normalizeBidType(value), canonical);
+    assert.equal(app.normalizeBidRecord({ id: "bid-1", bid_type: value }).bid_type, canonical);
+  }
+
+  assert.equal(app.normalizeBidType("Concorrência"), "Concorrência");
+});
+
 test("campo da lista de licitações usa rótulo de pesquisa dinâmica e atualiza enquanto digita", () => {
   assert.match(html, /Pesquisa dinâmica<input id="filterSearch" type="search"/);
   assert.match(source, /refs\.filterSearch\.addEventListener\("input", renderBids\)/);
@@ -525,7 +537,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   });
   vm.runInContext(application, context);
   element("notificationsMenu").classList.add("hidden");
-  const api = vm.runInContext(`({ store, appState, authState, AUTH_STATUS, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, main, initializeAuthStateListener, showAuthBootstrap, showAuthBootstrapError, showLoginView, showAppDataBootstrap, showAppDataBootstrapError, retryAppDataBootstrap, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile, waitForAppData: () => pendingAppDataBootstrap, waitForSessionRestore: () => pendingSessionRestore?.promise || Promise.resolve() })`, context);
+  const api = vm.runInContext(`({ store, appState, authState, AUTH_STATUS, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, main, initializeAuthStateListener, showAuthBootstrap, showAuthBootstrapError, showLoginView, showAppDataBootstrap, showAppDataBootstrapError, retryAppDataBootstrap, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile, waitForAppData: () => pendingAppDataBootstrap, waitForSessionRestore: () => pendingSessionRestore?.promise || Promise.resolve() })`, context);
   api.setActiveModal = (modal) => { activeModal = modal; };
   api.runTimers = () => {
     const callbacks = [...timers.values()];
