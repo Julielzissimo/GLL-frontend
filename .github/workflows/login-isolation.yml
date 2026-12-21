@@ -1,0 +1,83 @@
+name: Validar login e isolamento sem publicacao
+
+on:
+  pull_request:
+    branches: [main, homolog]
+    paths:
+      - ".github/workflows/login-isolation.yml"
+      - ".github/tests/login-isolation-workflow.test.mjs"
+  push:
+    branches: [main, homolog]
+    paths:
+      - ".github/workflows/login-isolation.yml"
+      - ".github/tests/login-isolation-workflow.test.mjs"
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirmacao PRODUCAO para login e isolamento
+        type: choice
+        required: true
+        default: CANCELAR
+        options: [CANCELAR, PRODUCAO]
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test .github/tests/login-isolation-workflow.test.mjs
+
+  validate-request:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validar branch e confirmacao
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          REF: ${{ github.ref_name }}
+        run: |
+          if [ "$REF" = main ] && [ "$CONFIRMATION" = PRODUCAO ]; then
+            exit 0
+          fi
+          echo "Solicitacao recusada."
+          exit 1
+
+  login:
+    needs: [contract, validate-request]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Validar login e isolamento em producao
+        id: production
+        env:
+          GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/
+          GLL_E2E_EXPECTED_ENVIRONMENT: production
+          GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL_PROD }}
+          GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD_PROD }}
+        run: npm run test:e2e:login
+      - name: Registrar resultado sanitizado
+        if: always()
+        env:
+          PRODUCTION_RESULT: ${{ steps.production.outcome }}
+        run: |
+          {
+            echo "## Login e isolamento"
+            echo "- SHA: $GITHUB_SHA"
+            echo "- Production: ${PRODUCTION_RESULT:-skipped}"
+            echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
