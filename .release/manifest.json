@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-11-24-migracao-do-banco-neon-homolog",
+  "release_id": "2026-12-21-kit-documentos-rolagem",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3640,6 +3640,14 @@
       "backend_commits": [],
       "frontend_commits": [
         "423867b6570232c5c820cc226242babb8e367d94"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-760",
+      "backend_commits": [],
+      "frontend_commits": [
+        "6c3885d7cf107a5b460af45c3a9942b0594fc2c4"
       ],
       "migrations": []
     }
