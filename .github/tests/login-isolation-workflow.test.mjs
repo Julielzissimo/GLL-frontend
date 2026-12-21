@@ -14,5 +14,5 @@ test("production requires main and explicit confirmation", () => {
   assert.match(workflow, /"\$REF" = main.*"\$CONFIRMATION" = PRODUCAO/);
   assert.match(workflow, /secrets\.GLL_E2E_EMAIL_PROD/);
   assert.match(workflow, /secrets\.GLL_E2E_PASSWORD_PROD/);
-  assert.equal((workflow.match(/run: npm run test:e2e:login/g) || []).length, 2);
+  assert.equal((workflow.match(/run: npm run test:e2e:login/g) || []).length, 1);
 });

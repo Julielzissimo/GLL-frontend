@@ -13,18 +13,12 @@ on:
       - ".github/tests/login-isolation-workflow.test.mjs"
   workflow_dispatch:
     inputs:
-      target:
-        description: Ambiente de validacao
-        type: choice
-        required: true
-        default: homolog
-        options: [homolog, production]
       confirmation:
-        description: Confirmacao HOMOLOG ou PRODUCAO
+        description: Confirmacao PRODUCAO para login e isolamento
         type: choice
         required: true
         default: CANCELAR
-        options: [CANCELAR, HOMOLOG, PRODUCAO]
+        options: [CANCELAR, PRODUCAO]
 
 permissions:
   contents: read
@@ -45,14 +39,10 @@ jobs:
     steps:
       - name: Validar branch e confirmacao
         env:
-          TARGET: ${{ inputs.target }}
           CONFIRMATION: ${{ inputs.confirmation }}
           REF: ${{ github.ref_name }}
         run: |
-          if [ "$TARGET" = homolog ] && [ "$REF" = homolog ] && [ "$CONFIRMATION" = HOMOLOG ]; then
-            exit 0
-          fi
-          if [ "$TARGET" = production ] && [ "$REF" = main ] && [ "$CONFIRMATION" = PRODUCAO ]; then
+          if [ "$REF" = main ] && [ "$CONFIRMATION" = PRODUCAO ]; then
             exit 0
           fi
           echo "Solicitacao recusada."
@@ -63,7 +53,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: ${{ inputs.target == 'production' && 'production' || 'homolog' }}
+    environment: production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,18 +62,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Validar login e isolamento em homolog
-        id: homolog
-        if: inputs.target == 'homolog'
-        env:
-          GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/homolog/
-          GLL_E2E_EXPECTED_ENVIRONMENT: homolog
-          GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL }}
-          GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD }}
-        run: npm run test:e2e:login
       - name: Validar login e isolamento em producao
         id: production
-        if: inputs.target == 'production'
         env:
           GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/
           GLL_E2E_EXPECTED_ENVIRONMENT: production
@@ -93,13 +73,11 @@ jobs:
       - name: Registrar resultado sanitizado
         if: always()
         env:
-          HOMOLOG_RESULT: ${{ steps.homolog.outcome }}
           PRODUCTION_RESULT: ${{ steps.production.outcome }}
         run: |
           {
             echo "## Login e isolamento"
             echo "- SHA: $GITHUB_SHA"
-            echo "- Homolog: ${HOMOLOG_RESULT:-skipped}"
             echo "- Production: ${PRODUCTION_RESULT:-skipped}"
             echo "- Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
