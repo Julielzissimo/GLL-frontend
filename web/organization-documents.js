@@ -347,7 +347,7 @@ export function createOrganizationDocumentsFeature({
     const filtered = getFilteredDocuments();
     const visibleIds = filtered.map(({ document }) => String(document.id));
     const selection = getDocumentSelectionState(visibleIds, state.selectedDocumentIds);
-    const selectionActions = renderSelectionActions();
+    const selectionActions = '<div data-selection-actions>' + renderSelectionActions() + '</div>';
     const resultsLabel = filtered.length + (filtered.length === 1 ? " documento" : " documentos");
     const count = '<p class="organization-documents-results" role="status" aria-live="polite">' + resultsLabel + '</p>';
     if (!state.documents.length) {
@@ -542,6 +542,36 @@ export function createOrganizationDocumentsFeature({
     const content = root.querySelector("[data-list-content]");
     if (content) content.innerHTML = renderList();
     syncSelectionControls();
+  }
+
+  function updateSelectionControls(anchor) {
+    if (!root) return;
+    // Keep the existing controls mounted so native keyboard focus survives selection.
+    const previousTop = anchor?.getBoundingClientRect().top;
+    const actions = root.querySelector("[data-selection-actions]");
+    if (actions) actions.innerHTML = renderSelectionActions();
+    root.querySelectorAll("[data-select-document]").forEach((checkbox) => {
+      checkbox.checked = state.selectedDocumentIds.has(checkbox.dataset.selectDocument);
+    });
+    syncSelectionControls();
+    const selectAll = root.querySelector("[data-select-all]");
+    if (selectAll) {
+      selectAll.checked = getDocumentSelectionState(
+        getFilteredDocuments().map(({ document }) => document.id), state.selectedDocumentIds,
+      ).checked;
+    }
+    if (anchor?.isConnected && Number.isFinite(previousTop)) {
+      const delta = anchor.getBoundingClientRect().top - previousTop;
+      if (delta) {
+        let scroller = anchor.parentElement;
+        while (scroller && scroller !== globalThis.document.scrollingElement) {
+          const style = globalThis.getComputedStyle(scroller);
+          if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) break;
+          scroller = scroller.parentElement;
+        }
+        (scroller || globalThis.document.scrollingElement)?.scrollBy({ top: delta, behavior: "instant" });
+      }
+    }
   }
 
   function syncSelectionControls() {
@@ -991,14 +1021,14 @@ export function createOrganizationDocumentsFeature({
           [event.target.dataset.selectDocument],
           event.target.checked,
         );
-        updateList();
+        updateSelectionControls(event.target);
       } else if (event.target.matches("[data-select-all]")) {
         state.selectedDocumentIds = updateDocumentSelection(
           state.selectedDocumentIds,
           getFilteredDocuments().map(({ document }) => document.id),
           event.target.checked,
         );
-        updateList();
+        updateSelectionControls(event.target);
       } else if (event.target.matches("[data-status-filter]")) {
         state.status = event.target.value;
         updateList();
@@ -1018,7 +1048,16 @@ export function createOrganizationDocumentsFeature({
     });
     root.addEventListener("click", (event) => {
       const button = event.target.closest("[data-action]");
-      if (!button) return;
+      if (!button) {
+        const row = event.target.closest("[data-document-id]");
+        if (!row || event.target.closest("input, label, a, button, select, textarea") || state.busy === "bulk-download") return;
+        const checkbox = row.querySelector("[data-select-document]");
+        if (checkbox && !checkbox.disabled) {
+          checkbox.focus({ preventScroll: true });
+          checkbox.click();
+        }
+        return;
+      }
       const documentRow = state.documents.find((row) => String(row.id) === String(button.dataset.documentId));
       switch (button.dataset.action) {
         case "create": if (canManageDocuments()) openCreateDialog(); break;
@@ -1037,8 +1076,10 @@ export function createOrganizationDocumentsFeature({
         case "download-selected": void downloadSelectedDocuments(); break;
         case "clear-selection":
           if (state.busy !== "bulk-download") {
+            const anchor = root.querySelector("[data-select-document]");
             state.selectedDocumentIds.clear();
-            updateList();
+            updateSelectionControls(anchor);
+            anchor?.focus({ preventScroll: true });
           }
           break;
         default: break;
