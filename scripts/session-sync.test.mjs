@@ -1212,3 +1212,15 @@ test("hidden mentions are grouped on return and never repeated by duplicate refr
   app.bidFollowupCalls.onNotificationsChanged(rows, { notifyMessageIds: ["a", "b"] });
   assert.equal(app.context.toastCalls.length, 1);
 });
+
+test("modalidades equivalentes de pregão eletrônico são tratadas como um único tipo", () => {
+  const app = client();
+  const canonical = "Pregao Eletronico";
+
+  for (const value of ["Pregao Eletronico", "Pregão Eletrônico", "Pregão - Eletrônico"]) {
+    assert.equal(app.normalizeBidType(value), canonical);
+    assert.equal(app.normalizeBidRecord({ id: "bid-1", bid_type: value }).bid_type, canonical);
+  }
+
+  assert.equal(app.normalizeBidType("Concorrência"), "Concorrência");
+});
