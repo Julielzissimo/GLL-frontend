@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-11-radar-ubuntu-production",
+  "release_id": "2026-12-22-pacote-melhorias-8",
   "environment": "production",
   "target_branch": "main",
   "items": [
@@ -2799,6 +2799,64 @@
         "6bb1199b6768cb75876c77960bd96a85645e8171"
       ],
       "frontend_commits": [],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-694",
+      "backend_commits": [],
+      "frontend_commits": [
+        "a564be08513d35667142dc2ba1b3801a179865ca",
+        "b7a5d8da45f1aaa6033548730c129012d81838a8"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "FLUXO-CAIXA-PARTICIPANTES-001",
+      "backend_commits": [],
+      "frontend_commits": [
+        "3e6822fee71e45741021c5526edee4fe622a8119"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-740",
+      "backend_commits": [],
+      "frontend_commits": [
+        "7eef0dfc5766f4f1edcdefd3ffa369b5b901aa3e"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-741",
+      "backend_commits": [],
+      "frontend_commits": [
+        "56cb51d65af24fd196d779bcf59e8e5a8314899d"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-744",
+      "backend_commits": [],
+      "frontend_commits": [
+        "bb6571ea2bd39f2f14f7415f34b18a1294702b42",
+        "c0a6229ddc6045896bc7e845ce8e16f4e70bbc87"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-756",
+      "backend_commits": [],
+      "frontend_commits": [
+        "535c9fac2ddc39443dbc0b101d6c271d9e5f518f"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-760",
+      "backend_commits": [],
+      "frontend_commits": [
+        "79b025af0e2c805db86d5e595b8f96b7856fc113"
+      ],
       "migrations": []
     }
   ]

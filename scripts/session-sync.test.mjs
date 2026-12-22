@@ -488,7 +488,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   });
   vm.runInContext(application, context);
   element("notificationsMenu").classList.add("hidden");
-  const api = vm.runInContext(`({ store, appState, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile })`, context);
+  const api = vm.runInContext(`({ store, appState, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile })`, context);
   api.setActiveModal = (modal) => { activeModal = modal; };
   api.runTimers = () => {
     const callbacks = [...timers.values()];
@@ -1211,4 +1211,16 @@ test("hidden mentions are grouped on return and never repeated by duplicate refr
   assert.match(app.context.toastCalls[0][0], /2 novas menções/);
   app.bidFollowupCalls.onNotificationsChanged(rows, { notifyMessageIds: ["a", "b"] });
   assert.equal(app.context.toastCalls.length, 1);
+});
+
+test("modalidades equivalentes de pregão eletrônico são tratadas como um único tipo", () => {
+  const app = client();
+  const canonical = "Pregao Eletronico";
+
+  for (const value of ["Pregao Eletronico", "Pregão Eletrônico", "Pregão - Eletrônico"]) {
+    assert.equal(app.normalizeBidType(value), canonical);
+    assert.equal(app.normalizeBidRecord({ id: "bid-1", bid_type: value }).bid_type, canonical);
+  }
+
+  assert.equal(app.normalizeBidType("Concorrência"), "Concorrência");
 });
