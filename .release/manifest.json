@@ -3298,9 +3298,12 @@
     {
       "id": "ISSUE-550",
       "backend_commits": [
-        "cf02c5d55367682e7d0eccc9ab99dff22fcd1fca"
+        "cf02c5d55367682e7d0eccc9ab99dff22fcd1fca",
+        "fbf8c08b5731fdf630205a298e5118fb65e77c90"
       ],
-      "frontend_commits": [],
+      "frontend_commits": [
+        "8672d2f8ac075e36ee62e65ca9354dc32347da52"
+      ],
       "migrations": [
         "supabase/migrations/20261124141306_radar_catalog_batch_ingestion.sql"
       ]
@@ -3309,7 +3312,8 @@
       "id": "ISSUE-551",
       "backend_commits": [],
       "frontend_commits": [
-        "f4b6c6d2dcab2517be4322e723590f8c313293f9"
+        "f4b6c6d2dcab2517be4322e723590f8c313293f9",
+        "c7326077432d53386573c5df4ab69a99c3b23c59"
       ],
       "migrations": []
     },
@@ -3365,7 +3369,59 @@
         "989438146b11e1c6d9c22aa6b834555667251594",
         "0e638b1861278aa987f5b7d2f411096eb8c2e131",
         "659b120a4149a7e9dfd93d3e573957d8517913d2",
-        "ce648ba52fdb3a6617e0f44182d4ab8a1e14a26e"
+        "ce648ba52fdb3a6617e0f44182d4ab8a1e14a26e",
+        "16b85c1721ccea4fb5a062acbbb85264f7503981",
+        "bd3ac2654eba64585eebec2976a71e2d60feb6a6",
+        "a491290ff920356e65f4469ed73681f20320d440",
+        "18a8ef3094d7ab14a501479e3a383be8e8132e0e",
+        "7e39663abf37e4d1528aaa371c12a59c25c3a9ab",
+        "824aaa0d871a04a3a2e2d70ebdf05000bf6c156d",
+        "12e8563f900e418df6f1cdac2146c627220033e1",
+        "c34058072de6f6743261b9303432f52a0f477fe9",
+        "4065bccca439565170874958e2061858c23c1850",
+        "cedcb3aeab8146c8ef51a8d37d684659b0422e06",
+        "39609cfde5c2eab775c3fc78a0ae296cc93fdf3c",
+        "ed7759e143fe2533d5abef91cfd43dc44aadb52c",
+        "ecaffc74a2cf5ce917e37b593aa488b0f8ae5c9f",
+        "16879ccd5f8553068641607c88cc07005b852a14",
+        "cafd86dd76852f3c4f32ed8e681bb15376f5a190",
+        "aad091cc5029c42d89a1d88f0d67facb8d9f879b",
+        "228964809ceaec30f978a2378e2b25f413bf707f",
+        "b548c25eabd7c3f795d79b0ff318a0ec8acd59af",
+        "40393319f8b16cba243e11dd4970b3634b23f4af",
+        "b555143ff3c03a2a598649fb74073162945e39d6",
+        "ad1bc9c8c9020ea4c7796fbfefea6dad50d3a469",
+        "5177367d5e7c1bdae6f30fc4e7c35ef716026753",
+        "7068afaead1657a75a9620d2030cc1eed8a7b7de",
+        "79509179b7ad463eba286404980501e140eb5b49",
+        "a33654c539e71681c1046cffd76748a23667d7a8",
+        "e8485a15e9898f52bab71c7e74c70da7a1f234e7",
+        "f4a12001ab859ffd65d3b7b13fdb0c79d75cff4e",
+        "692bf859b41facacdb05b3d841c659cdf796680f",
+        "1b327a5704b2f852e4060aa18457d8e869c58212",
+        "188ca0795c21939aee6cc5de6be85f690853a312",
+        "eb5b1df3ad12a44f0ec7cee2f241ddb33bf725fa",
+        "45425a7c788e845bde6613b0981c5c32da628a0b",
+        "478547864a5df18b7ef41babc8eb8459bdda6382",
+        "dd958e2540080fc40e7b8a4309bce60b08843cba",
+        "a6986d9566408fd6bf3c767021c33169ee25b9d1",
+        "78becbf76e864d14673e85e28de36179a8bce6fa",
+        "8a8ff043a513f9b6dfddc67ada372fd83f46d546",
+        "ba5bf33f272e446afac0648ff4a7f20c8aea2a77",
+        "cb8d011ebce3df42550573795de72934e3df4c1f",
+        "2c45e7931d62cc1f251c88b7116725cd62bc34f0",
+        "6fbae1c34103620a92ce35e7ae8ad0f56749488f",
+        "83b04b1b7825806bb2b3bf9c007f5e0f1658b1de",
+        "8752ebe95b3ff2f06d53f80036bafb1fa86aed08",
+        "fdf972d71960dbb451fedc2050213e6d30ed9a66",
+        "86c48d69a1b66670488a25f464a8c24847c47312",
+        "c140a0f5f592b73e5cf66ca681514874a5b9868c",
+        "c8a4a3ad7bd1a97129c6e7b5568fcb4e1c293eaa",
+        "3023f75d618d602002736e1842353bcff9f1cf02",
+        "491ffc4309b6c5195ba4f2e6cd0876c2be60ba61",
+        "6f2b6a4f2a2932832ed421aba136bb353e930f03",
+        "c8ac0b2de1ab060cb200623a3cd97bcadff3995b",
+        "54db36032fbc1492edc7c063edff5df2913a14c1"
       ],
       "frontend_commits": [
         "c482fc27dfbf75f6ad665e288bcf684788bf2e39",
@@ -3376,7 +3432,16 @@
         "65fe5325716cde789069fe9e4ebd155b1841214b",
         "a5d8ee7247088dd3b52acdc225c1c426773e3bfe",
         "0d97a54d0a11cf70263ea2f893a8df860feabf0a",
-        "477131560479468a0ab46b73b514568a05569313"
+        "477131560479468a0ab46b73b514568a05569313",
+        "46d7f4968a93542bacbe5bd170a9f3aad22cb43e",
+        "eb3e273b2c4b60d4adcd9e09b0dbfeab36a93417",
+        "d4e8b426dd6e41991540e9a9f0a0ee13e749539e",
+        "cd7f601233b6b70eccfee9ac97b81d73bc7026c8",
+        "9260e03366625809f6072b373eb1a5edb28e22df",
+        "20fdbeba8981bc26d83209f5981f4e4d208de65c",
+        "7441cb33d7f38aa76f6c75de5f9b11b8c203b1af",
+        "d1fcf950b214afa94f651c34d5d80a673fd2a2e5",
+        "d33e995233b2715327d0fdd65503faa514d317ef"
       ],
       "migrations": [
         "neon/migrations/20261124_001_radar_storage.sql",
@@ -3407,14 +3472,17 @@
         "e37b29d6641f8f65646267619d053e832c9bc591",
         "2d28d53cfcffd3b30d274da9e1da01c19680492a",
         "6ff1a3a20cbb3e27f2424aef9e6327ae49bea4b6",
-        "1885edc90494696bbb5629a1f6ea2182c39f7b40"
+        "1885edc90494696bbb5629a1f6ea2182c39f7b40",
+        "a04c49c1bad554f5ea3fb46400c202e54d65829b",
+        "6fd6bf497c1c6cb304575acfa27d94cb8f752cda"
       ],
       "frontend_commits": [
         "b71fc4c5badf841b48805a8d47fa42555f07f506",
         "9f0838b67e2e9fc56880e742605fa59acd806f6b",
         "bfa5c93d07b5f6ce989d04c98c6eaaa08e325c0f",
         "61264b95bfa07fbf4d9c137233aca21538e8a7e7",
-        "1eb43c6fc731bfe7af4831ac95272f02d3725fc7"
+        "1eb43c6fc731bfe7af4831ac95272f02d3725fc7",
+        "6891c8c1675b2b38a48d33a9384f351044a088e1"
       ],
       "migrations": [
         "supabase/migrations/20261127211926_radar_neon_semantic_reconciliation.sql",
@@ -3452,7 +3520,8 @@
     {
       "id": "ISSUE-635",
       "backend_commits": [
-        "55f98a9ad030cb8e4e730e2535f9b20738067bd5"
+        "55f98a9ad030cb8e4e730e2535f9b20738067bd5",
+        "76a5cc54a1398fd540d5ee939c44e66cbfe1cc01"
       ],
       "frontend_commits": [],
       "migrations": []
@@ -3562,7 +3631,9 @@
       "backend_commits": [],
       "frontend_commits": [
         "a3ab4144a7f40c90e093130e607f1b668c40bf87",
-        "0f782529cd7c62d6af060797861036e027d8aacb"
+        "0f782529cd7c62d6af060797861036e027d8aacb",
+        "a564be08513d35667142dc2ba1b3801a179865ca",
+        "b7a5d8da45f1aaa6033548730c129012d81838a8"
       ],
       "migrations": []
     },
@@ -3580,7 +3651,8 @@
       "id": "FLUXO-CAIXA-PARTICIPANTES-001",
       "backend_commits": [],
       "frontend_commits": [
-        "6c59157b685002bb445b960f3c26ad6d107e3009"
+        "6c59157b685002bb445b960f3c26ad6d107e3009",
+        "3e6822fee71e45741021c5526edee4fe622a8119"
       ],
       "migrations": []
     },
@@ -3607,7 +3679,8 @@
       "id": "ISSUE-740",
       "backend_commits": [],
       "frontend_commits": [
-        "989c0702f59c77f938aedd02c6e6313c7f0f6655"
+        "989c0702f59c77f938aedd02c6e6313c7f0f6655",
+        "7eef0dfc5766f4f1edcdefd3ffa369b5b901aa3e"
       ],
       "migrations": []
     },
@@ -3615,7 +3688,8 @@
       "id": "ISSUE-741",
       "backend_commits": [],
       "frontend_commits": [
-        "2489b4f416e239ac117227d44506d8084744b2c9"
+        "2489b4f416e239ac117227d44506d8084744b2c9",
+        "56cb51d65af24fd196d779bcf59e8e5a8314899d"
       ],
       "migrations": []
     },
@@ -3623,14 +3697,23 @@
       "id": "ISSUE-744",
       "backend_commits": [],
       "frontend_commits": [
-        "5b287b929886a9e07d143a4eac160c6ad9f00a78"
+        "5b287b929886a9e07d143a4eac160c6ad9f00a78",
+        "bb6571ea2bd39f2f14f7415f34b18a1294702b42",
+        "c0a6229ddc6045896bc7e845ce8e16f4e70bbc87"
       ],
       "migrations": []
     },
     {
       "id": "RADAR-UBUNTU-008",
       "backend_commits": [
-        "db7ceeef92dfd32c2ddc3118b74a99238376b3d1"
+        "db7ceeef92dfd32c2ddc3118b74a99238376b3d1",
+        "9bcbebf7542893dc7218e026cda00a454f96e6c1",
+        "3c29cde57c7d1c80cd12916dae8bbdf41e4edf01",
+        "9253f9edcfac9d87d12fd7534eead36583928ba3",
+        "26ea7c339350a9ec35fac7d492ee5282c2653a69",
+        "6ee1303e3672eddb16809cd961547916fa63b297",
+        "61d39bc9b8417e1a9762c18546a56ffb2f63fd82",
+        "f69f35a7611aafdb262f19d9c852d428d8f8f56e"
       ],
       "frontend_commits": [],
       "migrations": []
@@ -3639,7 +3722,8 @@
       "id": "ISSUE-756",
       "backend_commits": [],
       "frontend_commits": [
-        "423867b6570232c5c820cc226242babb8e367d94"
+        "423867b6570232c5c820cc226242babb8e367d94",
+        "535c9fac2ddc39443dbc0b101d6c271d9e5f518f"
       ],
       "migrations": []
     },
@@ -3647,7 +3731,8 @@
       "id": "ISSUE-760",
       "backend_commits": [],
       "frontend_commits": [
-        "6c3885d7cf107a5b460af45c3a9942b0594fc2c4"
+        "6c3885d7cf107a5b460af45c3a9942b0594fc2c4",
+        "79b025af0e2c805db86d5e595b8f96b7856fc113"
       ],
       "migrations": []
     }

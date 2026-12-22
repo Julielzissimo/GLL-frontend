@@ -2,12 +2,12 @@ name: Validar login e isolamento sem publicacao
 
 on:
   pull_request:
-    branches: [homolog]
+    branches: [main, homolog]
     paths:
       - ".github/workflows/login-isolation.yml"
       - ".github/tests/login-isolation-workflow.test.mjs"
   push:
-    branches: [homolog]
+    branches: [main, homolog]
     paths:
       - ".github/workflows/login-isolation.yml"
       - ".github/tests/login-isolation-workflow.test.mjs"
