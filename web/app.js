@@ -3814,7 +3814,7 @@ async function handleLogin(event) {
       return;
     }
     if (user.mustChangePassword) {
-      showPasswordResetView(user.email || email);
+      await restoreSession();
       return;
     }
     beginSessionPolicy(user.email, { forceNew: true });
@@ -4567,6 +4567,9 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
     return;
   }
   if (mustChangePassword) {
+    if (invitationStatus?.firstAccessRequired !== false) {
+      throw new Error("Não foi possível verificar seu primeiro acesso. Tente novamente.");
+    }
     showPasswordResetView(email);
     return;
   }
