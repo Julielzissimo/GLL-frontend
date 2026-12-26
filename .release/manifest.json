@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-21-kit-documentos-rolagem",
+  "release_id": "2026-12-26-invitation-first-access",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3733,6 +3733,16 @@
       "frontend_commits": [
         "6c3885d7cf107a5b460af45c3a9942b0594fc2c4",
         "79b025af0e2c805db86d5e595b8f96b7856fc113"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-776",
+      "backend_commits": [
+        "996da1a6be2d79191e1b26bdff9c97c3363869c0"
+      ],
+      "frontend_commits": [
+        "840000446ff9c9e84e0f34c19a9878b5f1f5cdc4"
       ],
       "migrations": []
     }
