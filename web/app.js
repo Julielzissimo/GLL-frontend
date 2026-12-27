@@ -3487,7 +3487,7 @@ async function handleLogin(event) {
       return;
     }
     if (user.mustChangePassword) {
-      showPasswordResetView(user.email || email);
+      await restoreSession();
       return;
     }
     beginSessionPolicy(user.email, { forceNew: true });
@@ -4236,11 +4236,7 @@ async function restoreSessionInternal() {
   const email = data.session.user.email;
   const user = await store.getUser(email);
   if (epoch !== sessionEpoch) return;
-  if (user) {
-    if (user.must_change_password) {
-      showPasswordResetView(email);
-      return;
-    }
+  if (user && !user.must_change_password) {
     beginSessionPolicy(email);
     const expirationMessage = sessionPolicyExpiration();
     if (expirationMessage) {
@@ -4250,21 +4246,25 @@ async function restoreSessionInternal() {
     await enterAuthenticatedView(user, data.session.user.created_at);
     return;
   }
+  let invitationStatus = null;
   if (store instanceof SupabaseStore) {
     try {
-      const invitationStatus = await store.getFirstAccessStatus();
+      invitationStatus = await store.getFirstAccessStatus();
       if (epoch !== sessionEpoch) return;
       if (invitationStatus?.firstAccessRequired) {
         showFirstAccessView(invitationStatus);
         return;
       }
     } catch {
-      // Perfis legados continuam usando a recuperação de senha já existente.
+      // Uma falha na consulta não comprova que o usuário pertence ao fluxo legado.
     }
   }
-  const mustChangePassword = await store.isPasswordResetRequired();
+  const mustChangePassword = user?.must_change_password === true || await store.isPasswordResetRequired();
   if (epoch !== sessionEpoch) return;
   if (mustChangePassword) {
+    if (invitationStatus?.firstAccessRequired !== false) {
+      throw new Error("Não foi possível verificar seu primeiro acesso. Tente novamente.");
+    }
     showPasswordResetView(email);
     return;
   }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-22-pacote-melhorias-8",
+  "release_id": "2026-12-26-invitation-first-access-production",
   "environment": "production",
   "target_branch": "main",
   "items": [
@@ -2856,6 +2856,16 @@
       "backend_commits": [],
       "frontend_commits": [
         "79b025af0e2c805db86d5e595b8f96b7856fc113"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-776",
+      "backend_commits": [
+        "18a6c1b0c344b71bf492ecc010dce7067a7dbfd5"
+      ],
+      "frontend_commits": [
+        "0bc371330c9584898b261c12deb24f862d7b5b10"
       ],
       "migrations": []
     }
