@@ -1224,3 +1224,33 @@ test("modalidades equivalentes de pregão eletrônico são tratadas como um úni
 
   assert.equal(app.normalizeBidType("Concorrência"), "Concorrência");
 });
+
+test("invited session uses first access even when a password change is required", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => ({ firstAccessRequired: true, email: "invite@example.test" });
+  const views = [];
+  app.context.testViews = views;
+  vm.runInContext('showFirstAccessView = () => testViews.push("first-access"); showPasswordResetView = () => testViews.push("password-reset")', app.context);
+  await app.restoreSession();
+  assert.deepEqual(views, ["first-access"]);
+});
+
+test("temporary first-access failure cannot fall back to the legacy password form", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => { throw new Error("network failure"); };
+  await assert.rejects(app.restoreSession(), /verificar seu primeiro acesso/);
+  assert.equal(app.appState.authenticated, false);
+});
+
+test("legacy password form requires an explicit negative first-access status", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => ({ firstAccessRequired: false });
+  const views = [];
+  app.context.testViews = views;
+  vm.runInContext('showPasswordResetView = () => testViews.push("password-reset")', app.context);
+  await app.restoreSession();
+  assert.deepEqual(views, ["password-reset"]);
+});
