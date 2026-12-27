@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-26-invitation-first-access",
+  "release_id": "2026-12-26-invitation-first-access-sync",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3739,10 +3739,12 @@
     {
       "id": "ISSUE-776",
       "backend_commits": [
-        "996da1a6be2d79191e1b26bdff9c97c3363869c0"
+        "996da1a6be2d79191e1b26bdff9c97c3363869c0",
+        "18a6c1b0c344b71bf492ecc010dce7067a7dbfd5"
       ],
       "frontend_commits": [
-        "840000446ff9c9e84e0f34c19a9878b5f1f5cdc4"
+        "840000446ff9c9e84e0f34c19a9878b5f1f5cdc4",
+        "0bc371330c9584898b261c12deb24f862d7b5b10"
       ],
       "migrations": []
     }
