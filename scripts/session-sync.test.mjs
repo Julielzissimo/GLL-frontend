@@ -1410,3 +1410,33 @@ test("hidden mentions are grouped on return and never repeated by duplicate refr
   app.bidFollowupCalls.onNotificationsChanged(rows, { notifyMessageIds: ["a", "b"] });
   assert.equal(app.context.toastCalls.length, 1);
 });
+test("invited session uses first access even when a password change is required", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => ({ firstAccessRequired: true, email: "invite@example.test" });
+  const views = [];
+  app.context.testViews = views;
+  vm.runInContext('showFirstAccessView = () => testViews.push("first-access"); showPasswordResetView = () => testViews.push("password-reset")', app.context);
+  await app.rawRestoreSession();
+  assert.deepEqual(views, ["first-access"]);
+});
+
+test("temporary first-access failure cannot fall back to the legacy password form", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => { throw new Error("network failure"); };
+  await assert.rejects(app.rawRestoreSession(), /verificar seu primeiro acesso/);
+  assert.equal(app.appState.authenticated, false);
+  assert.equal(app.authState.status, app.AUTH_STATUS.ERROR);
+});
+
+test("legacy password form requires an explicit negative first-access status", async () => {
+  const app = client(backend(), { session: { user }, mustChangePassword: true });
+  app.store.getUser = async () => null;
+  app.store.getFirstAccessStatus = async () => ({ firstAccessRequired: false });
+  const views = [];
+  app.context.testViews = views;
+  vm.runInContext('showPasswordResetView = () => testViews.push("password-reset")', app.context);
+  await app.rawRestoreSession();
+  assert.deepEqual(views, ["password-reset"]);
+});
