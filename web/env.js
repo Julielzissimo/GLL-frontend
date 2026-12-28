@@ -5,7 +5,7 @@ window.GLL_CONFIG = {
   storageLabel: "IndexedDB local",
   storageSuffix: "local",
   storageProvider: "supabase",
-  appName: "GLL Web",
+  appName: "LiciGestão",
   supabaseUrl: "",
   supabaseAnonKey: "",
   sessionIdleTimeoutMinutes: 30,
