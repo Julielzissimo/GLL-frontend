@@ -91,7 +91,7 @@ const runtimeConfig = {
   storageLabel: storageProvider === "r2" ? `Cloudflare R2 ${target.label.toLowerCase()}` : target.storageLabel,
   storageSuffix: target.storageSuffix,
   storageProvider,
-  appName: "GLL Web",
+  appName: "LiciGestão",
   supabaseUrl: target.supabaseUrl,
   supabaseAnonKey: configuredKey || target.supabaseAnonKey,
   authRedirectUrl: target.authRedirectUrl,
@@ -154,6 +154,7 @@ const outputIndex = await readFile(outputIndexPath, "utf8");
 await writeFile(
   outputIndexPath,
   outputIndex
+    .replace("<title>LiciGestão</title>", `<title>${runtimeConfig.appName}${target.environment === "production" ? "" : ` - ${target.label}`}</title>`)
     .replace('./design-system/tokens.css', `./design-system/tokens.css?v=${assetVersion}`)
     .replace('./finance.css', `./finance.css?v=${assetVersion}`)
     .replace('./styles.css', `./styles.css?v=${assetVersion}`)

@@ -58,7 +58,7 @@ const DEFAULT_GLL_CONFIG = {
   storageLabel: "IndexedDB local",
   storageSuffix: "local",
   storageProvider: "supabase",
-  appName: "GLL Web",
+  appName: "LiciGestão",
   supabaseUrl: "",
   supabaseAnonKey: "",
   authRedirectUrl: "",
@@ -3239,7 +3239,9 @@ async function handleCancelInvitationAcceptance() {
 }
 
 function applyEnvironmentConfig() {
-  document.title = `${GLL_CONFIG.appName} - ${GLL_CONFIG.label}`;
+  document.title = GLL_CONFIG.environment === "production"
+    ? GLL_CONFIG.appName
+    : `${GLL_CONFIG.appName} - ${GLL_CONFIG.label}`;
   refs.environmentLabel.textContent = GLL_CONFIG.description;
   refs.environmentBadge.textContent = GLL_CONFIG.label;
   refs.environmentBadge.dataset.environment = GLL_CONFIG.environment;
