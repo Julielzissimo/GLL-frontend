@@ -3434,7 +3434,7 @@ function bindEvents() {
   refs.deleteSupplierProductButton.addEventListener("click", deleteCurrentSupplierProduct);
   bindAutoGrowTextareas(refs.supplierProductForm);
   document.getElementById("blockingLoadingModal").addEventListener("cancel", (event) => event.preventDefault());
-  refs.loginForm.addEventListener("submit", withBlockingLoading(handleLogin, "Entrando no sistema…"));
+  refs.loginForm.addEventListener("submit", handleLogin);
   refs.resendSignupFromLoginButton.addEventListener("click", withBlockingLoading(handleResendSignupFromLogin, "Enviando confirmação…"));
   refs.confirmSignupEmailButton.addEventListener("click", withBlockingLoading(handleSignupConfirmation, "Confirmando e-mail…"));
   refs.resendSignupConfirmationButton.addEventListener("click", withBlockingLoading(handleResendSignupConfirmation, "Enviando confirmação…"));
@@ -3801,6 +3801,13 @@ function bindPasswordVisibility() {
 
 async function handleLogin(event) {
   event.preventDefault();
+  const button = $("loginSubmitButton");
+  if (button.disabled || blockingOperationActive) return;
+  const controls = [...refs.loginForm.elements].filter((control) => !control.disabled);
+  controls.forEach((control) => { control.disabled = true; });
+  button.setAttribute("aria-busy", "true");
+  $("loginSubmitSpinner").classList.remove("hidden");
+  $("loginSubmitLabel").textContent = "Entrando…";
   setLoginMessage("");
   refs.resendSignupFromLoginButton.classList.add("hidden");
   const email = refs.loginEmail.value.trim();
@@ -3825,6 +3832,10 @@ async function handleLogin(event) {
     if (error?.code === "email_not_confirmed") refs.resendSignupFromLoginButton.classList.remove("hidden");
   } finally {
     authFlowInProgress = previousAuthFlow;
+    controls.forEach((control) => { control.disabled = false; });
+    button.removeAttribute("aria-busy");
+    $("loginSubmitSpinner").classList.add("hidden");
+    $("loginSubmitLabel").textContent = "Entrar";
   }
 }
 
