@@ -16,9 +16,8 @@
   </head>
   <body>
     <main id="authBootstrapView" class="auth-bootstrap-view" data-auth-status="initializing" aria-busy="true">
-      <section class="auth-bootstrap-card" aria-label="Carregando o GLL">
-        <img class="auth-bootstrap-mark" src="./assets/gll-mark.svg" alt="" aria-hidden="true" />
-        <div class="ds-skeleton auth-bootstrap-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+      <progress id="authBootstrapProgress" class="auth-bootstrap-progress" aria-label="Verificando sessão"></progress>
+      <section id="authBootstrapFailure" class="auth-bootstrap-failure hidden" aria-label="Falha ao verificar sessão">
         <p id="authBootstrapError" class="form-error hidden" role="alert"></p>
         <button id="retryAuthBootstrapButton" class="primary-action full-action hidden" type="button">Tentar novamente</button>
       </section>
