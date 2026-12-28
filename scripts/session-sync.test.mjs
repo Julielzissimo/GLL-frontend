@@ -896,6 +896,40 @@ test("startup shows login promptly when no persisted session exists and has no g
   assert.doesNotMatch(source, /withBlockingLoading\(main/);
 });
 
+test("login shows inline loading, prevents duplicate submits and restores controls after failure", async () => {
+  const app = client();
+  const button = app.element("loginSubmitButton");
+  const spinner = app.element("loginSubmitSpinner");
+  const label = app.element("loginSubmitLabel");
+  const email = app.element("loginEmail");
+  app.element("loginForm").elements = [button, email];
+  button.removeAttribute = (name) => delete button.attributes[name];
+  spinner.classList.add("hidden");
+  let rejectLogin;
+  let calls = 0;
+  app.store.authenticate = () => {
+    calls += 1;
+    return new Promise((_, reject) => { rejectLogin = reject; });
+  };
+  const submit = vm.runInContext("handleLogin", app.context);
+  const event = { preventDefault() {} };
+  const pending = submit(event);
+  assert.equal(button.disabled, true);
+  assert.equal(button.attributes["aria-busy"], "true");
+  assert.equal(spinner.classList.contains("hidden"), false);
+  assert.equal(label.textContent, "Entrando…");
+  await submit(event);
+  assert.equal(calls, 1);
+  rejectLogin(new Error("Falha de autenticação"));
+  await pending;
+  assert.equal(button.disabled, false);
+  assert.equal(email.disabled, false);
+  assert.equal(button.attributes["aria-busy"], undefined);
+  assert.equal(spinner.classList.contains("hidden"), true);
+  assert.equal(label.textContent, "Entrar");
+  assert.equal(app.element("loginError").textContent, "Falha de autenticação");
+});
+
 test("active profile skips password reset lookup; the authorized shell appears before hydration", async () => {
   const app = client();
   app.showAuthBootstrap();

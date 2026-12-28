@@ -10465,3 +10465,15 @@ button.history-row:hover {
 .radar-inline-details .radar-import-actions > button { max-width: 100%; white-space: normal; }
 
 @media (max-width: 1100px) { .radar-platform-field { grid-column: 1 / -1; } }
+
+#loginSubmitButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gll-space-2);
+}
+
+#loginSubmitButton .ds-spinner {
+  border-color: currentColor;
+  border-right-color: transparent;
+}
