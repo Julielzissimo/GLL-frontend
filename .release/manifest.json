@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-28-login-inline-loading-homolog",
+  "release_id": "2026-12-28-login-refresh-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3752,7 +3752,8 @@
       "id": "ISSUE-780",
       "backend_commits": [],
       "frontend_commits": [
-        "3183425edf5a19fe4da2b986cfd09b4b851dee6b"
+        "3183425edf5a19fe4da2b986cfd09b4b851dee6b",
+        "96b58fef656ad7f57dd13de4d64cc004aaedeefd"
       ],
       "migrations": []
     }
