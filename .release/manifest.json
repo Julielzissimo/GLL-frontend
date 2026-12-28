@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-26-invitation-first-access-sync",
+  "release_id": "2026-12-28-login-inline-loading-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3745,6 +3745,14 @@
       "frontend_commits": [
         "840000446ff9c9e84e0f34c19a9878b5f1f5cdc4",
         "0bc371330c9584898b261c12deb24f862d7b5b10"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-780",
+      "backend_commits": [],
+      "frontend_commits": [
+        "3183425edf5a19fe4da2b986cfd09b4b851dee6b"
       ],
       "migrations": []
     }
