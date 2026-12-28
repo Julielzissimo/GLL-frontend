@@ -892,6 +892,9 @@ test("startup shows login promptly when no persisted session exists and has no g
   assert.equal(app.element("loginView").classList.contains("hidden"), false);
   assert.equal(app.element("appView").classList.contains("hidden"), true);
   assert.match(html, /id="authBootstrapView"[^>]*aria-busy="true"/);
+  assert.match(html, /<progress id="authBootstrapProgress"/);
+  assert.match(html, /id="authBootstrapFailure" class="auth-bootstrap-failure hidden"/);
+  assert.doesNotMatch(html, /auth-bootstrap-card|auth-bootstrap-skeleton/);
   assert.match(html, /id="loginView" class="login-view hidden"/);
   assert.doesNotMatch(source, /withBlockingLoading\(main/);
 });
@@ -933,6 +936,8 @@ test("login shows inline loading, prevents duplicate submits and restores contro
 test("active profile skips password reset lookup; the authorized shell appears before hydration", async () => {
   const app = client();
   app.showAuthBootstrap();
+  assert.equal(app.element("authBootstrapProgress").classList.contains("hidden"), false);
+  assert.equal(app.element("authBootstrapFailure").classList.contains("hidden"), true);
   const calls = [];
   let resolveInvitation;
   let resolveProfile;
@@ -989,6 +994,8 @@ test("timeout leaves protected views closed and late session responses cannot au
   assert.equal(app.appState.authenticated, false);
   assert.equal(app.element("authBootstrapView").classList.contains("hidden"), false);
   assert.equal(app.element("authBootstrapError").classList.contains("hidden"), false);
+  assert.equal(app.element("authBootstrapProgress").classList.contains("hidden"), true);
+  assert.equal(app.element("authBootstrapFailure").classList.contains("hidden"), false);
   assert.equal(app.element("retryAuthBootstrapButton").classList.contains("hidden"), false);
 
   resolveSession({ data: { session: app.auth.session }, error: null });

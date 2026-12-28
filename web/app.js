@@ -220,6 +220,8 @@ const $ = (id) => document.getElementById(id);
 
 const refs = {
   authBootstrapView: $("authBootstrapView"),
+  authBootstrapProgress: $("authBootstrapProgress"),
+  authBootstrapFailure: $("authBootstrapFailure"),
   authBootstrapError: $("authBootstrapError"),
   retryAuthBootstrapButton: $("retryAuthBootstrapButton"),
   loginView: $("loginView"),
@@ -2893,6 +2895,8 @@ function showAuthBootstrap() {
   setAuthStatus(AUTH_STATUS.INITIALIZING);
   refs.authBootstrapView.classList.remove("hidden");
   refs.authBootstrapView.setAttribute("aria-busy", "true");
+  refs.authBootstrapProgress.classList.remove("hidden");
+  refs.authBootstrapFailure.classList.add("hidden");
   refs.authBootstrapError.classList.add("hidden");
   refs.retryAuthBootstrapButton.classList.add("hidden");
   refs.loginView.classList.add("hidden");
@@ -2915,6 +2919,8 @@ function showAuthBootstrapError() {
   setAuthStatus(AUTH_STATUS.ERROR);
   refs.authBootstrapView.classList.remove("hidden");
   refs.authBootstrapView.setAttribute("aria-busy", "false");
+  refs.authBootstrapProgress.classList.add("hidden");
+  refs.authBootstrapFailure.classList.remove("hidden");
   refs.authBootstrapError.textContent = "Não foi possível confirmar seu acesso. Verifique a conexão e tente novamente. Os dados do sistema permanecem protegidos.";
   refs.authBootstrapError.classList.remove("hidden");
   refs.retryAuthBootstrapButton.classList.remove("hidden");
