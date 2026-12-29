@@ -1,0 +1,74 @@
+name: Smoke Dashboard homolog somente leitura
+
+on:
+  pull_request:
+    branches: [homolog]
+    paths:
+      - ".github/workflows/dashboard-readonly-smoke.yml"
+      - ".github/smoke/**"
+      - ".github/tests/dashboard-readonly-smoke.test.mjs"
+  push:
+    branches: [homolog]
+    paths:
+      - ".github/workflows/dashboard-readonly-smoke.yml"
+      - ".github/smoke/**"
+      - ".github/tests/dashboard-readonly-smoke.test.mjs"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: SHA completo do commit de homologacao que deve estar publicado
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node --test .github/tests/dashboard-readonly-smoke.test.mjs
+      - run: node --check .github/smoke/dashboard-readonly.mjs
+
+  homolog-smoke:
+    needs: contract
+    if: github.ref == 'refs/heads/homolog' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: homolog
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Validar Dashboard publicado sem alterar dados
+        id: smoke
+        env:
+          GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/homolog/
+          GLL_E2E_EXPECTED_ENVIRONMENT: homolog
+          GLL_EXPECTED_DEPLOYMENT_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
+          GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL }}
+          GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD }}
+        run: node .github/smoke/dashboard-readonly.mjs
+      - name: Registrar resultado sanitizado
+        if: always()
+        env:
+          OUTCOME: ${{ steps.smoke.outcome }}
+        run: |
+          {
+            echo "## Dashboard homolog"
+            echo "- Commit do teste: ${GITHUB_SHA}"
+            echo "- Resultado: ${OUTCOME:-skipped}"
+            echo "- O log informa se houve seleção e retorno ou carteira vazia."
+            echo "- Nenhum dado de negócio, captura ou trace é armazenado."
+          } >> "$GITHUB_STEP_SUMMARY"
