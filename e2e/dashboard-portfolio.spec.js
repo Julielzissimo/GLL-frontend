@@ -74,3 +74,24 @@ test('failed notes are unavailable and mobile selection remains usable', async (
   await expect(page.locator('.finance-portfolio-detail')).toContainText('Outro');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 });
+
+
+test('empty global filters reset the financial scope, while local reset preserves it', async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => window.resolveNotes({ invoices: [] }));
+  await page.locator('input[name="from"]').fill('2027-01-01');
+  await page.locator('#dashboardFilters button[type="submit"]').click();
+  const portfolio = page.locator('.finance-portfolio');
+  await expect(portfolio).toContainText('Nenhum edital no recorte financeiro');
+  await portfolio.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.locator('input[name="from"]')).toHaveValue('');
+  await expect(page.locator('[data-portfolio-bid]')).toHaveCount(2);
+  await expect(page.locator('.finance-coverage')).toContainText('R$');
+  await page.locator('input[name="to"]').fill('2026-10-15');
+  await page.locator('#dashboardFilters button[type="submit"]').click();
+  await page.locator('[data-portfolio-scope]').selectOption('invoice');
+  await expect(portfolio).toContainText('Nenhum edital nesta seleção');
+  await portfolio.getByRole('button', { name: 'Ver todos do recorte' }).click();
+  await expect(page.locator('input[name="to"]')).toHaveValue('2026-10-15');
+  await expect(page.locator('[data-portfolio-bid]')).toHaveCount(1);
+});

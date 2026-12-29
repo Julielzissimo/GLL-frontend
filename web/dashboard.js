@@ -36,7 +36,7 @@ function metricContent(report) {
     <header class="finance-summary-heading"><div><h2 id="financeSummaryTitle">Resumo financeiro</h2><p>Indicadores do recorte selecionado</p></div><span>${rows.length} ${rows.length === 1 ? "item vencido" : "itens vencidos"}</span></header>
     <div class="finance-summary-main">${metricCard("potential", "Potencial de faturamento", money(totals.potential), "Quantidade × valor final dos itens vencidos")}
       <div class="finance-coverage"><div><strong>Base com custo conhecido</strong><small>${note}</small></div><span class="finance-coverage-value">${coverage}</span>
-        <div class="finance-coverage-track" role="progressbar" aria-label="Cobertura de custos sobre o potencial" aria-valuemin="0" aria-valuemax="100" ${totals.coverage === null ? '' : `aria-valuenow="${width}"`}><span style="width:${width}%"></span></div><small>Percentual do potencial incluído no cálculo de lucro e margem.</small></div></div>
+        <div class="finance-coverage-track" role="progressbar" aria-label="Cobertura de custos sobre o potencial" aria-valuemin="0" aria-valuemax="100" ${totals.coverage === null ? '' : `aria-valuenow="${width}"`}><span style="width:${width}%"></span></div><small>${money(totals.coveredPotential)} de potencial incluído no cálculo de lucro e margem.</small></div></div>
     <div class="finance-metrics">${[
       metricCard("cost", "Custo conhecido", money(totals.cost), "Somente itens com custo informado"),
       metricCard("profit", "Lucro estimado", totals.coveredItems ? money(totals.profit) : "—", "Sobre a base com custo conhecido"),
@@ -44,7 +44,7 @@ function metricContent(report) {
     ].join("")}</div></section>`;
 }
 
-function portfolioSection(groups, state) {
+function portfolioSection(groups, state, hasRows) {
   const selected = groups.find(group => String(group.bidId) === state.portfolioBid);
   const invoiceReady = state.loaded;
   const invoiceMessage = state.loading ? "Carregando notas fiscais…" : "Notas fiscais indisponíveis no momento.";
@@ -73,12 +73,12 @@ function portfolioSection(groups, state) {
       <p>Margem calculada sobre ${money(t.coveredPotential)} de potencial com custo conhecido. Valores com nota não confirmam pagamento.</p>
       <button class="quiet-action" type="button" data-dashboard-bid="${escape(selected.bidId)}">Abrir edital</button></aside>`;
   }
-  const waiting = state.portfolioScope === "invoice" && !invoiceReady;
+  const waiting = hasRows && state.portfolioScope === "invoice" && !invoiceReady;
   return `<section class="section-band finance-portfolio" aria-labelledby="portfolioTitle"><div class="panel-heading"><div><h2 id="portfolioTitle">Itens da carteira</h2><p>Selecione um edital para consultar sua composição financeira.</p></div>
     <label>Exibir editais<select data-portfolio-scope>${options.map(([value,label]) => `<option value="${value}" ${state.portfolioScope === value ? "selected" : ""}>${label}</option>`).join("")}</select></label></div>
     ${waiting ? `<p role="status">${invoiceMessage}</p>` : groups.length ? `<p class="finance-portfolio-context">${groups.length} ${groups.length === 1 ? "edital" : "editais"} · ${groups.reduce((sum,g) => sum + g.rows.length, 0)} itens no recorte</p>
       <div class="finance-portfolio-grid"><div class="finance-portfolio-list"><label class="finance-portfolio-picker">Edital selecionado<select data-portfolio-picker>${groups.map(group => `<option value="${escape(group.bidId)}" ${String(group.bidId) === state.portfolioBid ? "selected" : ""}>${escape(group.bidNumber)} · ${escape(group.agency)}</option>`).join("")}</select></label>
-        <div class="finance-portfolio-rows"><div class="finance-portfolio-list-heading"><span>Edital / órgão</span><span>Potencial</span></div>${list}</div></div>${detail}</div>` : '<p>Nenhum edital nesta seleção.</p><button class="quiet-action" type="button" data-portfolio-clear>Ver todos do recorte</button>'}</section>`;
+        <div class="finance-portfolio-rows"><div class="finance-portfolio-list-heading"><span>Edital / órgão</span><span>Potencial</span></div>${list}</div></div>${detail}</div>` : hasRows ? '<p>Nenhum edital nesta seleção.</p><button class="quiet-action" type="button" data-portfolio-clear>Ver todos do recorte</button>' : '<p>Nenhum edital no recorte financeiro.</p><button class="quiet-action" type="button" data-dashboard-clear>Limpar filtros</button>'}</section>`;
 }
 
 function statusChart(report, selectedStatus = "Todos") {
@@ -241,7 +241,7 @@ export function createDashboardFeature({ root, getData, getTrackingData, openBid
       ? [...root.querySelectorAll("#dashboardFilters [name]")].map(input => [input.name, input.value]) : [];
     root.innerHTML = `<form class="section-band finance-filters" id="dashboardFilters"><label>De<input type="date" name="from" value="${escape(state.from)}" aria-label="Data inicial da sessão"></label><label>Até<input type="date" name="to" value="${escape(state.to)}" aria-label="Data final da sessão"></label><label>Status<select name="status" aria-label="Status do edital"><option>Todos</option>${DASHBOARD_STATUSES.map((status) => `<option ${status === state.status ? "selected" : ""}>${escape(status)}</option>`).join("")}</select></label><button class="primary-action" type="submit">Aplicar filtros</button><button class="quiet-action" type="button" data-dashboard-clear>Limpar</button></form>
       ${metricContent(report)}
-      ${portfolioSection(groups, state)}
+      ${portfolioSection(groups, state, report.rows.length > 0)}
       ${report.rows.length ? `<div class="finance-charts">${statusChart(report, state.status)}${state.loaded ? invoiceChart(report) : `<section class="section-band finance-panel"><span class="finance-homolog-tag">Dados de homologação</span><h2>Faturamento registrado</h2><p>${state.loading ? "Carregando notas fiscais…" : "Os dados de notas fiscais estão indisponíveis no momento."}</p></section>`}</div>` : '<section class="section-band finance-empty"><h2>Nenhum item vencido neste recorte</h2><p>Marque itens como vencidos em editais elegíveis ou ajuste os filtros para visualizar o potencial.</p><button class="quiet-action" type="button" data-dashboard-bids>Ver licitações</button></section>'}
       ${supplySection(supplyingBids, state)}
       ${report.rows.length && state.details ? `<section class="section-band finance-details" id="dashboardDetails" aria-labelledby="dashboardDetailsTitle"><div class="panel-heading"><div><h2 id="dashboardDetailsTitle">${scopeLabels[state.scope]}</h2><p>${detail.length} ${detail.length === 1 ? "item" : "itens"} no detalhamento</p></div><button class="quiet-action" type="button" data-dashboard-close>Fechar</button></div><div class="table-wrap"><table><thead><tr><th>Edital / órgão</th><th>Item</th><th>Status</th><th>Potencial</th><th>${state.scope === "invoice" ? "Com nota / valor inferido" : "Custo / lucro estimado"}</th><th>Acesso</th></tr></thead><tbody>${detail.map((row) => `<tr><td><strong>${escape(row.bidNumber)}</strong><small>${escape(row.agency)}</small></td><td><strong>${escape(row.itemNumber)}</strong><small>${escape(row.description)}</small></td><td>${escape(row.status)}</td><td>${money(row.potential)}</td><td>${state.scope === "invoice" ? `${quantity(row.invoicedQuantity)} un. · ${money(row.invoicedValue)}` : row.costKnown ? `${money(row.cost)} / ${money(row.potential - row.cost)}` : "Custo não informado"}</td><td><button class="text-action" type="button" data-dashboard-bid="${escape(row.bidId)}">Abrir edital</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}
