@@ -29,6 +29,35 @@ test("allows session and read requests while rejecting business and storage writ
   assert.equal(allowDashboardRequest("POST", "https://example.test/auth/v1/token?grant_type=password"), false);
 });
 
+test("permits only reviewed SELECT-only RPCs and invitation list", () => {
+  const base = DASHBOARD_SUPABASE;
+  for (const name of [
+    "list_bid_message_notifications", "has_unread_bid_process_messages",
+    "list_expiring_organization_documents", "list_expired_organization_documents",
+    "list_organization_document_expiry_notifications"
+  ]) {
+    assert.equal(allowDashboardRequest("POST", base + "/rest/v1/rpc/" + name, "{}"), true, name);
+    assert.equal(allowDashboardRequest("POST", base + "/rest/v1/rpc/" + name.toUpperCase(), "{}"), false);
+    assert.equal(allowDashboardRequest("POST", base + "/rest/v1/rpc/" + name + "?extra=1", "{}"), false);
+  }
+  for (const name of [
+    "create_bid_process_message", "create_organization_document",
+    "update_organization_document", "archive_organization_document",
+    "sync_organization_document_expiry_notifications", "unknown"
+  ]) {
+    assert.equal(allowDashboardRequest("POST", base + "/rest/v1/rpc/" + name, "{}"), false, name);
+  }
+  const edge = base + "/functions/v1/user-invitations";
+  assert.equal(allowDashboardRequest("POST", edge, '{"action":"list"}'), true);
+  for (const body of ['{"action":"send"}', '{"action":"resend"}', '{"action":"revoke"}',
+    '{"action":"unknown"}', '{"action":"list","extra":true}', "null", "invalid"]) {
+    assert.equal(allowDashboardRequest("POST", edge, body), false);
+  }
+  assert.equal(allowDashboardRequest("POST", edge + "?action=list", '{"action":"list"}'), false);
+  assert.equal(allowDashboardRequest("PUT", edge, '{"action":"list"}'), false);
+  assert.equal(allowDashboardRequest("POST", edge + "-other", '{"action":"list"}'), false);
+});
+
 test("deployment gate rejects an older ancestor and accepts only the expected SHA", () => {
   const expected = "b".repeat(40);
   assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: "a".repeat(40) }, expected), false);
