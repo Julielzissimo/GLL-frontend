@@ -12,14 +12,33 @@ export function assertDashboardTarget(base, runtime, expected) {
   assertHomologSupabaseUrl(runtime.supabaseUrl);
 }
 
-// Authentication, first-access status and avatar URL signing can use POST.
-// Business data and storage mutations remain blocked in the browser.
+// The SQL read functions below are SELECT-only in the homolog migrations.
+// Other RPCs and Edge actions remain blocked.
+const readOnlyRpcs = new Set([
+  "list_bid_message_notifications",
+  "has_unread_bid_process_messages",
+  "list_expiring_organization_documents",
+  "list_expired_organization_documents",
+  "list_organization_document_expiry_notifications"
+]);
+
 export function allowDashboardRequest(method, url, body) {
   if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
   if (method !== "POST") return false;
   let target;
   try { target = new URL(url); } catch { return false; }
   if (target.origin !== DASHBOARD_SUPABASE) return false;
+  if (target.pathname.startsWith("/rest/v1/rpc/")) {
+    const name = target.pathname.slice("/rest/v1/rpc/".length);
+    return !target.search && !target.hash && readOnlyRpcs.has(name);
+  }
+  if (target.pathname === "/functions/v1/user-invitations") {
+    if (target.search || target.hash) return false;
+    try {
+      const payload = JSON.parse(body || "");
+      return payload.action === "list" && Object.keys(payload).length === 1;
+    } catch { return false; }
+  }
   if (target.pathname === "/auth/v1/token") {
     return ["password", "refresh_token"].includes(target.searchParams.get("grant_type"));
   }
