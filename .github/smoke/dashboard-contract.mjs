@@ -49,3 +49,36 @@ export function matchesExpectedDeployment(metadata, expectedSha) {
   return /^[0-9a-f]{40}$/.test(expectedSha || "") &&
     validDeployment(metadata) && metadata.commit === expectedSha;
 }
+
+// Report only known route names. Never include query strings, object paths,
+// headers, request bodies or unknown identifiers in diagnostics.
+const diagnosticTables = new Set([
+  "organization_chat_presence", "organization_message_reads", "organization_messages",
+  "user_notification_states", "app_users", "organizations", "bids", "items",
+  "quotations", "quotation_items", "bid_item_fulfillments", "bid_item_commitments",
+  "bid_item_deliveries", "bid_item_invoices"
+]);
+const diagnosticRpcs = new Set([
+  "get_bid_history_page", "get_cashflow_invoice_receipt_summary",
+  "change_bid_status", "save_bid_item_consistently"
+]);
+const diagnosticFunctions = new Set(["complete-first-access", "password-reset-status", "file-storage"]);
+
+export function describeBlockedRequest(method, url) {
+  const safeMethod = ["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"].includes(method) ? method : "OTHER";
+  let target;
+  try { target = new URL(url); } catch { return safeMethod + " unknown"; }
+  if (target.origin !== DASHBOARD_SUPABASE) return safeMethod + " external";
+  const parts = target.pathname.split("/");
+  if (parts[1] === "rest" && parts[2] === "v1") {
+    if (parts[3] === "rpc") return safeMethod + " /rest/v1/rpc/" + (diagnosticRpcs.has(parts[4]) ? parts[4] : "unknown");
+    return safeMethod + " /rest/v1/" + (diagnosticTables.has(parts[3]) ? parts[3] : "unknown");
+  }
+  if (parts[1] === "functions" && parts[2] === "v1") {
+    return safeMethod + " /functions/v1/" + (diagnosticFunctions.has(parts[3]) ? parts[3] : "unknown");
+  }
+  if (parts[1] === "auth" && parts[2] === "v1") {
+    return safeMethod + " /auth/v1/" + (["token", "logout", "user"].includes(parts[3]) ? parts[3] : "unknown");
+  }
+  return safeMethod + (parts[1] === "storage" ? " /storage/[redacted]" : " unknown");
+}
