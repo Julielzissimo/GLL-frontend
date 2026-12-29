@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment, matchesExpectedDeployment } from "../smoke/dashboard-contract.mjs";
+import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment, matchesExpectedDeployment, describeBlockedRequest } from "../smoke/dashboard-contract.mjs";
 
 test("target and deployment must be homolog", () => {
   const runtime = { environment: "homolog", badge: "homolog", label: "Homologação", supabaseUrl: DASHBOARD_SUPABASE, anonKey: "public-test-key" };
@@ -35,6 +35,20 @@ test("deployment gate rejects an older ancestor and accepts only the expected SH
   assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: expected }, expected), true);
   assert.equal(matchesExpectedDeployment({ environment: "production", commit: expected }, expected), false);
   assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: expected }, "main"), false);
+});
+
+test("blocked request diagnostics contain only known methods and route names", () => {
+  const base = DASHBOARD_SUPABASE;
+  assert.equal(describeBlockedRequest("POST", base + "/rest/v1/organization_chat_presence?user_id=private"),
+    "POST /rest/v1/organization_chat_presence");
+  assert.equal(describeBlockedRequest("POST", base + "/rest/v1/rpc/change_bid_status?secret=private"),
+    "POST /rest/v1/rpc/change_bid_status");
+  assert.equal(describeBlockedRequest("DELETE", base + "/storage/v1/object/private/file?token=private"),
+    "DELETE /storage/[redacted]");
+  assert.equal(describeBlockedRequest("POST", base + "/rest/v1/private_identifier?token=private"),
+    "POST /rest/v1/unknown");
+  assert.equal(describeBlockedRequest("POST", "https://private.example/path?token=private"), "POST external");
+  assert.equal(describeBlockedRequest("private", "invalid"), "OTHER unknown");
 });
 
 test("workflow exposes credentials only in the homolog job", () => {

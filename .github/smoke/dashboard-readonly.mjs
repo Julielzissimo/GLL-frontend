@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { chromium, request } from "@playwright/test";
 import { revokeLoginTestSession, validateLoginTestSessionIdentity } from "../../e2e/login-session-cleanup.js";
-import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, matchesExpectedDeployment } from "./dashboard-contract.mjs";
+import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, describeBlockedRequest, matchesExpectedDeployment } from "./dashboard-contract.mjs";
 
 // Deliberately outside the Playwright test runner. Errors, browser state and
 // response bodies must never be written to reports, logs or artifacts.
@@ -10,6 +10,7 @@ let browser, page, cleanupConfig, accessToken;
 let logoutConfirmed = false;
 let result = "failed";
 let blockedWrite = false;
+const blockedRoutes = new Set();
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const requireCondition = (condition) => { if (!condition) throw new Error("check failed"); };
@@ -69,6 +70,7 @@ try {
     const req = route.request();
     if (allowDashboardRequest(req.method(), req.url(), req.postData())) return route.continue();
     blockedWrite = true;
+    if (blockedRoutes.size < 8) blockedRoutes.add(describeBlockedRequest(req.method(), req.url()));
     return route.abort("blockedbyclient");
   });
   page = await context.newPage();
@@ -152,7 +154,8 @@ try {
 }
 
 if (result === "failed" || !logoutConfirmed || blockedWrite) {
-  console.error("Dashboard smoke failed. Stage: " + stage + "; logout confirmed: " + logoutConfirmed + "; blocked write: " + blockedWrite);
+  console.error("Dashboard smoke failed. Stage: " + stage + "; logout confirmed: " + logoutConfirmed + "; blocked write: " + blockedWrite
+    + "; blocked routes: " + ([...blockedRoutes].join(", ") || "none"));
   process.exitCode = 1;
 } else {
   console.log("Dashboard smoke: " + result + "; environment and administrator verified; session closed.");
