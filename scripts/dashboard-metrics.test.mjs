@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateDashboard, calculateSupplyTracking } from "../web/dashboard-metrics.js";
+import { calculateDashboard, calculateSupplyTracking, groupDashboardPortfolio } from "../web/dashboard-metrics.js";
 
 const bids = [
   { id: 1, edital_number: "10/2026", status: "Disputada", session_datetime: "2026-10-10T10:00:00", quotation_id: 10 },
@@ -92,4 +92,36 @@ test("supply tracking lists only in-supply bids and totals requested, delivered,
     [0, 0, 0],
   ]);
   assert.deepEqual(result[0].totals, { requestedQuantity: 2, deliveredQuantity: 1.5, invoicedQuantity: 1 });
+});
+
+test("portfolio groups by ID and filters entire bids without changing global totals", () => {
+  const report = calculateDashboard({
+    bids: [
+      { id: "a", edital_number: "Mesmo", status: "Aprovada", quotation_id: 1 },
+      { id: "b", edital_number: "Mesmo", status: "Aprovada", quotation_id: 2 }
+    ],
+    quotationItems: [
+      { id: 11, quotation_id: 1, item_number: 1, quantity: 2, final_bid: 100, supplier_cost: 60 },
+      { id: 12, quotation_id: 1, item_number: 2, quantity: 1, final_bid: 100, supplier_cost: 0 },
+      { id: 21, quotation_id: 2, item_number: 1, quantity: 1, final_bid: 50, supplier_cost: 0 }
+    ],
+    items: [
+      { bid_id: "a", quotation_item_id: 11, is_won: 1 },
+      { bid_id: "a", quotation_item_id: 12, is_won: 1 },
+      { bid_id: "b", quotation_item_id: 21, is_won: 1 }
+    ],
+    invoices: [{ bid_id: "a", quotation_item_id: 11, quantity: 1 }]
+  });
+  const all = groupDashboardPortfolio(report);
+  assert.deepEqual(all.map(g => g.bidId), ["a", "b"]);
+  assert.deepEqual(groupDashboardPortfolio(report, "missing").map(g => g.rows.length), [2, 1]);
+  const invoiced = groupDashboardPortfolio(report, "invoice");
+  assert.equal(invoiced.length, 1);
+  assert.equal(invoiced[0].rows.length, 2);
+  assert.equal(invoiced[0].totals.potential, 300);
+  assert.equal(invoiced[0].totals.cost, 120);
+  assert.equal(invoiced[0].totals.profit, 80);
+  assert.equal(invoiced[0].totals.margin, 40);
+  assert.equal(all[1].totals.margin, null);
+  assert.equal(report.totals.potential, 350);
 });

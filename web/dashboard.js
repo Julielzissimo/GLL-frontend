@@ -1,4 +1,4 @@
-import { calculateDashboard, calculateSupplyTracking, DASHBOARD_STATUSES } from "./dashboard-metrics.js";
+import { calculateDashboard, calculateSupplyTracking, groupDashboardPortfolio, DASHBOARD_STATUSES } from "./dashboard-metrics.js";
 
 const money = (value) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value || 0);
 const quantity = (value) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(value || 0);
@@ -24,18 +24,61 @@ const explanations = {
 };
 
 function metricCard(key, label, value, note) {
-  return `<article class="finance-metric finance-metric--${key}"><div class="finance-metric-heading"><span>${label}</span><span class="finance-help"><button class="finance-help-button" type="button" aria-label="Sobre ${label}: ${escape(explanations[key])}" aria-expanded="false" data-finance-help>${infoIcon}</button><span class="finance-tooltip" role="tooltip">${escape(explanations[key])}</span></span></div><strong>${value}</strong><small>${note}</small><button class="finance-card-link" type="button" data-dashboard-scope="${key}">Ver itens <span aria-hidden="true">→</span></button></article>`;
+  return `<article class="finance-metric finance-metric--${key}"><div class="finance-metric-heading"><span>${label}</span><span class="finance-help"><button class="finance-help-button" type="button" aria-label="Sobre ${label}: ${escape(explanations[key])}" aria-expanded="false" data-finance-help="${key}">${infoIcon}</button><span class="finance-tooltip" role="tooltip">${escape(explanations[key])}</span></span></div><strong>${value}</strong><small>${note}</small><button class="finance-card-link" type="button" data-dashboard-scope="${key}">Ver itens <span aria-hidden="true">→</span></button></article>`;
 }
 
 function metricContent(report) {
   const { totals, rows } = report;
-  const coverage = `Cobertura: ${percent(totals.coverage)} do potencial · ${totals.coveredItems} de ${rows.length} itens`;
-  return [
-    metricCard("potential", "Potencial de faturamento", money(totals.potential), `${rows.length} ${rows.length === 1 ? "item vencido" : "itens vencidos"} no recorte`),
-    metricCard("cost", "Custo conhecido", money(totals.cost), coverage),
-    metricCard("profit", "Lucro estimado", totals.coveredItems ? money(totals.profit) : "—", coverage),
-    metricCard("margin", "Margem estimada", percent(totals.margin), coverage),
-  ].join("");
+  const coverage = percent(totals.coverage);
+  const note = `${totals.coveredItems} de ${rows.length} itens com custo conhecido`;
+  const width = Math.max(0, Math.min(100, totals.coverage || 0));
+  return `<section class="finance-summary" aria-labelledby="financeSummaryTitle">
+    <header class="finance-summary-heading"><div><h2 id="financeSummaryTitle">Resumo financeiro</h2><p>Indicadores do recorte selecionado</p></div><span>${rows.length} ${rows.length === 1 ? "item vencido" : "itens vencidos"}</span></header>
+    <div class="finance-summary-main">${metricCard("potential", "Potencial de faturamento", money(totals.potential), "Quantidade × valor final dos itens vencidos")}
+      <div class="finance-coverage"><div><strong>Base com custo conhecido</strong><small>${note}</small></div><span class="finance-coverage-value">${coverage}</span>
+        <div class="finance-coverage-track" role="progressbar" aria-label="Cobertura de custos sobre o potencial" aria-valuemin="0" aria-valuemax="100" ${totals.coverage === null ? '' : `aria-valuenow="${width}"`}><span style="width:${width}%"></span></div><small>${money(totals.coveredPotential)} de potencial incluído no cálculo de lucro e margem.</small></div></div>
+    <div class="finance-metrics">${[
+      metricCard("cost", "Custo conhecido", money(totals.cost), "Somente itens com custo informado"),
+      metricCard("profit", "Lucro estimado", totals.coveredItems ? money(totals.profit) : "—", "Sobre a base com custo conhecido"),
+      metricCard("margin", "Margem estimada", percent(totals.margin), "Sobre a base com custo conhecido")
+    ].join("")}</div></section>`;
+}
+
+function portfolioSection(groups, state, hasRows) {
+  const selected = groups.find(group => String(group.bidId) === state.portfolioBid);
+  const invoiceReady = state.loaded;
+  const invoiceMessage = state.loading ? "Carregando notas fiscais…" : "Notas fiscais indisponíveis no momento.";
+  const options = [["all", "Todos do recorte"], ["missing", "Com custo pendente"], ["invoice", "Com nota fiscal"]];
+  const list = groups.map(group => `<button type="button" class="finance-portfolio-row" data-portfolio-bid="${escape(group.bidId)}" aria-pressed="${String(group.bidId) === state.portfolioBid}" aria-controls="bidFinancialDetail"><span><strong>${escape(group.bidNumber)}</strong><small>${escape(group.agency || "Órgão não informado")}</small><small>${escape(group.status)} · ${group.rows.length} ${group.rows.length === 1 ? "item" : "itens"}${group.rows.some(row => !row.costKnown) ? " · Custo pendente" : ""}</small></span><strong>${money(group.totals.potential)}</strong></button>`).join("");
+  let detail = "";
+  if (selected) {
+    const t = selected.totals;
+    const missing = selected.rows.length - t.coveredItems;
+    const date = selected.sessionDate ? selected.sessionDate.split("-").reverse().join("/") : "Não informada";
+    const values = [
+      ["Custo conhecido", money(t.cost)], ["Lucro estimado", t.coveredItems ? money(t.profit) : "—"],
+      ["Margem estimada", percent(t.margin)], ["Cobertura de custos", percent(t.coverage)],
+      ["Valor inferido com nota", invoiceReady ? money(t.invoicedValue) : invoiceMessage],
+      ["Quantidade com nota", invoiceReady ? `${quantity(t.invoicedQuantity)} un.` : invoiceMessage]
+    ];
+    detail = `<aside id="bidFinancialDetail" class="finance-portfolio-detail" aria-label="Financeiro do edital selecionado"><h3>Financeiro do edital</h3>
+      <div class="finance-portfolio-identity"><strong>${escape(selected.bidNumber)}</strong><span>${escape(selected.status)}</span></div>
+      <p>${escape(selected.agency || "Órgão não informado")} · Sessão: ${escape(date)}</p>
+      <div class="finance-portfolio-potential"><small>Potencial de faturamento</small><strong>${money(t.potential)}</strong><small>${selected.rows.length} ${selected.rows.length === 1 ? "item vencido" : "itens vencidos"}</small></div>
+      <dl>${values.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
+      ${missing ? `<p class="finance-portfolio-warning">${missing} ${missing === 1 ? "item sem custo informado" : "itens sem custo informado"}. Lucro e margem consideram somente os itens com custo conhecido.</p>` : ""}
+      <h4>Itens deste edital</h4>
+      ${selected.rows.map(row => `<details class="finance-portfolio-item" data-portfolio-item="${escape(selected.bidId)}:${escape(row.quotationItemId)}" ${state.expanded.has(String(selected.bidId) + ":" + String(row.quotationItemId)) ? "open" : ""}><summary><span><strong>${escape(row.description || "Sem descrição")}</strong><small>Item ${escape(row.itemNumber)} · ${quantity(row.quantity)} un.</small></span><strong>${money(row.potential)}</strong></summary>
+        <dl>${[["Valor final unitário", money(row.unitPrice)], ["Custo unitário", row.costKnown ? money(row.unitCost) : "Não informado"], ["Custo total", row.costKnown ? money(row.cost) : "—"], ["Lucro estimado", row.costKnown ? money(row.potential - row.cost) : "—"], ["Quantidade com nota", invoiceReady ? quantity(row.invoicedQuantity) : invoiceMessage], ["Valor inferido com nota", invoiceReady ? money(row.invoicedValue) : invoiceMessage]].map(([label,value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl></details>`).join("")}
+      <p>Margem calculada sobre ${money(t.coveredPotential)} de potencial com custo conhecido. Valores com nota não confirmam pagamento.</p>
+      <button class="quiet-action" type="button" data-dashboard-bid="${escape(selected.bidId)}">Abrir edital</button></aside>`;
+  }
+  const waiting = hasRows && state.portfolioScope === "invoice" && !invoiceReady;
+  return `<section class="section-band finance-portfolio" aria-labelledby="portfolioTitle"><div class="panel-heading"><div><h2 id="portfolioTitle">Itens da carteira</h2><p>Selecione um edital para consultar sua composição financeira.</p></div>
+    <label>Exibir editais<select data-portfolio-scope>${options.map(([value,label]) => `<option value="${value}" ${state.portfolioScope === value ? "selected" : ""}>${label}</option>`).join("")}</select></label></div>
+    ${waiting ? `<p role="status">${invoiceMessage}</p>` : groups.length ? `<p class="finance-portfolio-context">${groups.length} ${groups.length === 1 ? "edital" : "editais"} · ${groups.reduce((sum,g) => sum + g.rows.length, 0)} itens no recorte</p>
+      <div class="finance-portfolio-grid"><div class="finance-portfolio-list"><label class="finance-portfolio-picker">Edital selecionado<select data-portfolio-picker>${groups.map(group => `<option value="${escape(group.bidId)}" ${String(group.bidId) === state.portfolioBid ? "selected" : ""}>${escape(group.bidNumber)} · ${escape(group.agency)}</option>`).join("")}</select></label>
+        <div class="finance-portfolio-rows"><div class="finance-portfolio-list-heading"><span>Edital / órgão</span><span>Potencial</span></div>${list}</div></div>${detail}</div>` : hasRows ? '<p>Nenhum edital nesta seleção.</p><button class="quiet-action" type="button" data-portfolio-clear>Ver todos do recorte</button>' : '<p>Nenhum edital no recorte financeiro.</p><button class="quiet-action" type="button" data-dashboard-clear>Limpar filtros</button>'}</section>`;
 }
 
 function statusChart(report, selectedStatus = "Todos") {
@@ -171,22 +214,48 @@ function positionFinanceTooltip(root, button) {
 
 export function createDashboardFeature({ root, getData, getTrackingData, openBid }) {
   const emptyTrackingData = () => ({ fulfillments: [], commitments: [], deliveries: [], invoices: [] });
-  const state = { from: "", to: "", status: "Todos", trackingData: emptyTrackingData(), supplyPages: new Map(), loaded: false, loading: false, error: "", scope: "potential", details: false, request: 0 };
+  const state = { from: "", to: "", status: "Todos", trackingData: emptyTrackingData(), supplyPages: new Map(), loaded: false, loading: false, error: "", scope: "potential", details: false, request: 0, portfolioScope: "all", portfolioBid: "", expanded: new Set() };
   let active = false;
 
-  function render() {
+  function render(preserveFilters = true) {
     if (!active) return;
     const data = getData();
     const report = calculateDashboard({ ...data, invoices: state.trackingData.invoices, from: state.from, to: state.to, status: state.status });
     const supplyingBids = calculateSupplyTracking({ ...data, ...state.trackingData });
     const scopeLabels = { potential: "Potencial de faturamento", cost: "Custo conhecido", profit: "Lucro estimado", margin: "Margem estimada", invoice: "Itens com nota fiscal" };
     const detail = detailRows(report, state.scope);
+    const groups = groupDashboardPortfolio(report, state.portfolioScope);
+    if (state.portfolioScope !== "invoice" || state.loaded) {
+      if (!groups.some(group => String(group.bidId) === state.portfolioBid)) state.portfolioBid = groups.length ? String(groups[0].bidId) : "";
+    }
+    // Preserve expanded items and keyboard focus across local renders and data refreshes.
+    root.querySelectorAll("[data-portfolio-item]").forEach(item => {
+      if (item.open) state.expanded.add(item.dataset.portfolioItem);
+      else state.expanded.delete(item.dataset.portfolioItem);
+    });
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    const focusAttribute = focused && [...focused.attributes].find(attr => attr.name.startsWith("data-dashboard-") || attr.name.startsWith("data-portfolio-") || attr.name === "data-finance-help");
+    const focusItem = focused?.closest("[data-portfolio-item]")?.dataset.portfolioItem;
+    const focusName = focused?.getAttribute("name");
+    const filterValues = preserveFilters && root.querySelector("#dashboardFilters")
+      ? [...root.querySelectorAll("#dashboardFilters [name]")].map(input => [input.name, input.value]) : [];
     root.innerHTML = `<form class="section-band finance-filters" id="dashboardFilters"><label>De<input type="date" name="from" value="${escape(state.from)}" aria-label="Data inicial da sessão"></label><label>Até<input type="date" name="to" value="${escape(state.to)}" aria-label="Data final da sessão"></label><label>Status<select name="status" aria-label="Status do edital"><option>Todos</option>${DASHBOARD_STATUSES.map((status) => `<option ${status === state.status ? "selected" : ""}>${escape(status)}</option>`).join("")}</select></label><button class="primary-action" type="submit">Aplicar filtros</button><button class="quiet-action" type="button" data-dashboard-clear>Limpar</button></form>
-      <div class="finance-metrics">${metricContent(report)}</div>
+      ${metricContent(report)}
+      ${portfolioSection(groups, state, report.rows.length > 0)}
       ${report.rows.length ? `<div class="finance-charts">${statusChart(report, state.status)}${state.loaded ? invoiceChart(report) : `<section class="section-band finance-panel"><span class="finance-homolog-tag">Dados de homologação</span><h2>Faturamento registrado</h2><p>${state.loading ? "Carregando notas fiscais…" : "Os dados de notas fiscais estão indisponíveis no momento."}</p></section>`}</div>` : '<section class="section-band finance-empty"><h2>Nenhum item vencido neste recorte</h2><p>Marque itens como vencidos em editais elegíveis ou ajuste os filtros para visualizar o potencial.</p><button class="quiet-action" type="button" data-dashboard-bids>Ver licitações</button></section>'}
       ${supplySection(supplyingBids, state)}
       ${report.rows.length && state.details ? `<section class="section-band finance-details" id="dashboardDetails" aria-labelledby="dashboardDetailsTitle"><div class="panel-heading"><div><h2 id="dashboardDetailsTitle">${scopeLabels[state.scope]}</h2><p>${detail.length} ${detail.length === 1 ? "item" : "itens"} no detalhamento</p></div><button class="quiet-action" type="button" data-dashboard-close>Fechar</button></div><div class="table-wrap"><table><thead><tr><th>Edital / órgão</th><th>Item</th><th>Status</th><th>Potencial</th><th>${state.scope === "invoice" ? "Com nota / valor inferido" : "Custo / lucro estimado"}</th><th>Acesso</th></tr></thead><tbody>${detail.map((row) => `<tr><td><strong>${escape(row.bidNumber)}</strong><small>${escape(row.agency)}</small></td><td><strong>${escape(row.itemNumber)}</strong><small>${escape(row.description)}</small></td><td>${escape(row.status)}</td><td>${money(row.potential)}</td><td>${state.scope === "invoice" ? `${quantity(row.invoicedQuantity)} un. · ${money(row.invoicedValue)}` : row.costKnown ? `${money(row.cost)} / ${money(row.potential - row.cost)}` : "Custo não informado"}</td><td><button class="text-action" type="button" data-dashboard-bid="${escape(row.bidId)}">Abrir edital</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}
       <p class="finance-method-note">Período pela data da sessão do edital. Notas agrupadas pela data da nota fiscal. Potencial, nota fiscal e pagamento representam etapas diferentes.</p>`;
+    for (const [name, value] of filterValues) {
+      const input = root.querySelector(`#dashboardFilters [name="${name}"]`);
+      if (input) input.value = value;
+    }
+    let nextFocus;
+    if (focusAttribute) nextFocus = [...root.querySelectorAll(`[${focusAttribute.name}]`)].find(el => el.getAttribute(focusAttribute.name) === focusAttribute.value);
+    else if (focusItem) nextFocus = [...root.querySelectorAll("[data-portfolio-item]")].find(el => el.dataset.portfolioItem === focusItem)?.querySelector("summary");
+    else if (focusName) nextFocus = root.querySelector(`[name="${focusName}"]`);
+    nextFocus?.focus({ preventScroll: true });
+
   }
 
   function repositionOpenFinanceTooltip() {
@@ -230,9 +299,12 @@ export function createDashboardFeature({ root, getData, getTrackingData, openBid
     event.preventDefault();
     const values = new FormData(event.target);
     state.from = String(values.get("from") || ""); state.to = String(values.get("to") || ""); state.status = String(values.get("status") || "Todos");
-    state.details = false; render();
+    state.details = false; render(false);
   });
   root.addEventListener("click", (event) => {
+    const portfolioButton = event.target.closest("[data-portfolio-bid]");
+    if (portfolioButton) { state.portfolioBid = portfolioButton.dataset.portfolioBid; render(); return; }
+    if (event.target.closest("[data-portfolio-clear]")) { state.portfolioScope = "all"; render(); root.querySelector("[data-portfolio-scope]")?.focus(); return; }
     const supplyPageButton = event.target.closest("[data-dashboard-supply-page]");
     if (supplyPageButton) {
       const bidId = String(supplyPageButton.dataset.dashboardSupplyBid);
@@ -256,7 +328,7 @@ export function createDashboardFeature({ root, getData, getTrackingData, openBid
       help.setAttribute("aria-expanded", String(isOpening));
       return;
     }
-    if (event.target.closest("[data-dashboard-clear]")) { state.from = ""; state.to = ""; state.status = "Todos"; state.details = false; render(); return; }
+    if (event.target.closest("[data-dashboard-clear]")) { state.from = ""; state.to = ""; state.status = "Todos"; state.details = false; render(false); return; }
     if (event.target.closest("[data-dashboard-retry]")) { void loadTrackingData(); return; }
     if (event.target.closest("[data-dashboard-close]")) { state.details = false; render(); return; }
     if (event.target.closest("[data-dashboard-bids]")) { openBid(null); return; }
@@ -269,11 +341,15 @@ export function createDashboardFeature({ root, getData, getTrackingData, openBid
       state.status = deselecting ? "Todos" : status;
       state.details = !deselecting;
       state.scope = "potential";
-      render();
+      render(false);
       return;
     }
     const scopeButton = event.target.closest("[data-dashboard-scope]");
     if (scopeButton) { state.scope = scopeButton.dataset.dashboardScope; state.details = true; render(); root.querySelector("#dashboardDetails")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
+  root.addEventListener("change", (event) => {
+    if (event.target.matches("[data-portfolio-scope]")) { state.portfolioScope = event.target.value; render(); }
+    else if (event.target.matches("[data-portfolio-picker]")) { state.portfolioBid = event.target.value; render(); }
   });
   root.addEventListener("keydown", (event) => {
     if (event.key === "Escape") root.querySelectorAll("[data-finance-help][aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
@@ -283,7 +359,7 @@ export function createDashboardFeature({ root, getData, getTrackingData, openBid
     showPage() { active = true; render(); void loadTrackingData(); },
     refresh() { if (active) void loadTrackingData(); },
     hide() { active = false; state.request += 1; },
-    reset() { active = false; state.request += 1; state.trackingData = emptyTrackingData(); state.supplyPages.clear(); state.loaded = false; state.loading = false; state.error = ""; state.details = false; },
+    reset() { active = false; state.request += 1; state.trackingData = emptyTrackingData(); state.supplyPages.clear(); state.loaded = false; state.loading = false; state.error = ""; state.details = false; state.portfolioScope = "all"; state.portfolioBid = ""; state.expanded.clear(); },
   };
 }
 

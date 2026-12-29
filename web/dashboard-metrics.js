@@ -62,6 +62,16 @@ export function calculateDashboard({ bids = [], items = [], quotationItems = [],
       invoiceSeries.set(month, previous);
     }
   }
+  const totals = dashboardTotals(rows);
+  const byStatus = DASHBOARD_STATUSES.map((name) => ({
+    status: name,
+    value: cents(rows.filter((row) => row.status === name).reduce((sum, row) => sum + row.potential, 0)),
+    count: rows.filter((row) => row.status === name).length,
+  }));
+  return { rows, totals, byStatus, invoiceSeries: [...invoiceSeries.values()].sort((a, b) => a.month.localeCompare(b.month)) };
+}
+
+export function dashboardTotals(rows) {
   const totals = rows.reduce((result, row) => {
     result.potential = cents(result.potential + row.potential);
     result.invoicedQuantity += row.invoicedQuantity;
@@ -76,12 +86,19 @@ export function calculateDashboard({ bids = [], items = [], quotationItems = [],
   totals.profit = cents(totals.coveredPotential - totals.cost);
   totals.margin = totals.coveredPotential > 0 ? totals.profit / totals.coveredPotential * 100 : null;
   totals.coverage = totals.potential > 0 ? totals.coveredPotential / totals.potential * 100 : null;
-  const byStatus = DASHBOARD_STATUSES.map((name) => ({
-    status: name,
-    value: cents(rows.filter((row) => row.status === name).reduce((sum, row) => sum + row.potential, 0)),
-    count: rows.filter((row) => row.status === name).length,
-  }));
-  return { rows, totals, byStatus, invoiceSeries: [...invoiceSeries.values()].sort((a, b) => a.month.localeCompare(b.month)) };
+  return totals;
+}
+
+export function groupDashboardPortfolio(report, scope = "all") {
+  const groups = new Map();
+  for (const row of report.rows) {
+    const key = String(row.bidId);
+    if (!groups.has(key)) groups.set(key, { bidId: row.bidId, bidNumber: row.bidNumber, agency: row.agency, sessionDate: row.sessionDate, status: row.status, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  return [...groups.values()].map(group => ({ ...group, totals: dashboardTotals(group.rows) }))
+    .filter(group => scope === "missing" ? group.rows.some(row => !row.costKnown)
+      : scope === "invoice" ? group.totals.invoicedQuantity > 0 : true);
 }
 
 export function calculateSupplyTracking({ bids = [], items = [], quotationItems = [], fulfillments = [], commitments = [], deliveries = [], invoices = [] }) {
