@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment } from "../smoke/dashboard-contract.mjs";
+
+test("target and deployment must be homolog", () => {
+  const runtime = { environment: "homolog", badge: "homolog", label: "Homologação", supabaseUrl: DASHBOARD_SUPABASE, anonKey: "public-test-key" };
+  assert.doesNotThrow(() => assertDashboardTarget(DASHBOARD_BASE, runtime, "homolog"));
+  assert.throws(() => assertDashboardTarget("https://example.test/", runtime, "homolog"));
+  assert.throws(() => assertDashboardTarget(DASHBOARD_BASE, { ...runtime, supabaseUrl: "https://example.test" }, "homolog"));
+  assert.throws(() => assertDashboardTarget(DASHBOARD_BASE, runtime, "production"));
+  assert.equal(validDeployment({ environment: "homolog", commit: "a".repeat(40) }), true);
+  assert.equal(validDeployment({ environment: "production", commit: "a".repeat(40) }), false);
+  assert.equal(validDeployment({ environment: "homolog", commit: "main" }), false);
+});
+
+test("allows session and read requests while rejecting business and storage writes", () => {
+  const url = path => DASHBOARD_SUPABASE + path;
+  assert.equal(allowDashboardRequest("GET", url("/rest/v1/bids")), true);
+  assert.equal(allowDashboardRequest("POST", url("/auth/v1/token?grant_type=password")), true);
+  assert.equal(allowDashboardRequest("POST", url("/auth/v1/logout?scope=local")), true);
+  assert.equal(allowDashboardRequest("POST", url("/functions/v1/complete-first-access"), '{"action":"status"}'), true);
+  assert.equal(allowDashboardRequest("POST", url("/functions/v1/file-storage"), '{"action":"download-url","bucket":"profile-avatars"}'), true);
+  assert.equal(allowDashboardRequest("POST", url("/rest/v1/bids")), false);
+  assert.equal(allowDashboardRequest("PATCH", url("/rest/v1/app_users")), false);
+  assert.equal(allowDashboardRequest("POST", url("/functions/v1/complete-first-access"), '{"action":"complete"}'), false);
+  assert.equal(allowDashboardRequest("POST", url("/functions/v1/file-storage"), '{"action":"delete","bucket":"profile-avatars"}'), false);
+  assert.equal(allowDashboardRequest("PUT", url("/storage/v1/object/profile-avatars/file")), false);
+  assert.equal(allowDashboardRequest("POST", "https://example.test/auth/v1/token?grant_type=password"), false);
+});
+
+test("workflow exposes credentials only in the homolog job", () => {
+  const workflow = readFileSync(new URL("../workflows/dashboard-readonly-smoke.yml", import.meta.url), "utf8");
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/homolog'/);
+  assert.match(workflow, /environment: homolog/);
+  assert.match(workflow, /secrets\.GLL_E2E_EMAIL\b/);
+  assert.match(workflow, /secrets\.GLL_E2E_PASSWORD\b/);
+  assert.doesNotMatch(workflow, /_PROD|upload-artifact|deploy-pages|pages: write/);
+});
