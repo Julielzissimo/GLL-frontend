@@ -14,6 +14,11 @@ on:
       - ".github/smoke/**"
       - ".github/tests/dashboard-readonly-smoke.test.mjs"
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: SHA completo do commit de homologacao que deve estar publicado
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -51,6 +56,7 @@ jobs:
         env:
           GLL_E2E_BASE_URL: https://www.xn--licigesto-s2a.com.br/homolog/
           GLL_E2E_EXPECTED_ENVIRONMENT: homolog
+          GLL_EXPECTED_DEPLOYMENT_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
           GLL_E2E_EMAIL: ${{ secrets.GLL_E2E_EMAIL }}
           GLL_E2E_PASSWORD: ${{ secrets.GLL_E2E_PASSWORD }}
         run: node .github/smoke/dashboard-readonly.mjs

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { chromium, request } from "@playwright/test";
 import { revokeLoginTestSession, validateLoginTestSessionIdentity } from "../../e2e/login-session-cleanup.js";
-import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment } from "./dashboard-contract.mjs";
+import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, matchesExpectedDeployment } from "./dashboard-contract.mjs";
 
 // Deliberately outside the Playwright test runner. Errors, browser state and
 // response bodies must never be written to reports, logs or artifacts.
@@ -41,16 +41,26 @@ try {
     && process.env.GLL_E2E_BASE_URL === DASHBOARD_BASE);
 
   stage = "deployment";
-  const response = await fetch(new URL("deployment.json?smoke=" + Date.now(), DASHBOARD_BASE), {
-    redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000)
-  });
-  requireCondition(response.ok);
-  const metadata = await response.json();
-  requireCondition(validDeployment(metadata));
-  // The published commit must belong to this homolog history and contain V005.
-  git("merge-base", "--is-ancestor", metadata.commit, "HEAD");
-  const dashboardSource = git("show", metadata.commit + ":web/dashboard.js");
+  const expectedSha = process.env.GLL_EXPECTED_DEPLOYMENT_SHA;
+  requireCondition(/^[0-9a-f]{40}$/.test(expectedSha || ""));
+  // Verify the requested commit belongs to homolog before polling or login.
+  git("merge-base", "--is-ancestor", expectedSha, "HEAD");
+  const dashboardSource = git("show", expectedSha + ":web/dashboard.js");
   requireCondition(dashboardSource.includes("portfolioSection") && dashboardSource.includes("financeSummaryTitle"));
+  let deploymentMatched = false;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const response = await fetch(new URL("deployment.json?smoke=" + Date.now(), DASHBOARD_BASE), {
+        redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000)
+      });
+      if (response.ok && matchesExpectedDeployment(await response.json(), expectedSha)) {
+        deploymentMatched = true;
+        break;
+      }
+    } catch { /* Retry without logging response contents. */ }
+    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 10_000));
+  }
+  requireCondition(deploymentMatched);
 
   stage = "browser";
   browser = await chromium.launch({ headless: true });

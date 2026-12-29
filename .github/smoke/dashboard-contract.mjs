@@ -44,3 +44,8 @@ export function allowDashboardRequest(method, url, body) {
 export function validDeployment(metadata) {
   return metadata?.environment === "homolog" && /^[0-9a-f]{40}$/.test(metadata?.commit || "");
 }
+
+export function matchesExpectedDeployment(metadata, expectedSha) {
+  return /^[0-9a-f]{40}$/.test(expectedSha || "") &&
+    validDeployment(metadata) && metadata.commit === expectedSha;
+}

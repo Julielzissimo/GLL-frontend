@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment } from "../smoke/dashboard-contract.mjs";
+import { allowDashboardRequest, assertDashboardTarget, DASHBOARD_BASE, DASHBOARD_SUPABASE, validDeployment, matchesExpectedDeployment } from "../smoke/dashboard-contract.mjs";
 
 test("target and deployment must be homolog", () => {
   const runtime = { environment: "homolog", badge: "homolog", label: "Homologação", supabaseUrl: DASHBOARD_SUPABASE, anonKey: "public-test-key" };
@@ -29,11 +29,20 @@ test("allows session and read requests while rejecting business and storage writ
   assert.equal(allowDashboardRequest("POST", "https://example.test/auth/v1/token?grant_type=password"), false);
 });
 
+test("deployment gate rejects an older ancestor and accepts only the expected SHA", () => {
+  const expected = "b".repeat(40);
+  assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: "a".repeat(40) }, expected), false);
+  assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: expected }, expected), true);
+  assert.equal(matchesExpectedDeployment({ environment: "production", commit: expected }, expected), false);
+  assert.equal(matchesExpectedDeployment({ environment: "homolog", commit: expected }, "main"), false);
+});
+
 test("workflow exposes credentials only in the homolog job", () => {
   const workflow = readFileSync(new URL("../workflows/dashboard-readonly-smoke.yml", import.meta.url), "utf8");
   assert.match(workflow, /if: github\.ref == 'refs\/heads\/homolog'/);
   assert.match(workflow, /environment: homolog/);
   assert.match(workflow, /secrets\.GLL_E2E_EMAIL\b/);
   assert.match(workflow, /secrets\.GLL_E2E_PASSWORD\b/);
+  assert.match(workflow, /github\.event_name == 'push' && github\.sha \|\| inputs\.expected_sha/);
   assert.doesNotMatch(workflow, /_PROD|upload-artifact|deploy-pages|pages: write/);
 });
