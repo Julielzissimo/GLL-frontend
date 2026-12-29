@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-28-browser-title-homolog",
+  "release_id": "2026-12-29-dashboard-v005-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3762,6 +3762,15 @@
       "backend_commits": [],
       "frontend_commits": [
         "18e132f184d79b16a5914d4de632bdd2a28761f0"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-785",
+      "backend_commits": [],
+      "frontend_commits": [
+        "985f0bf29cbcc0b1e2cc8cfac8f028d1c5a44c14",
+        "a534a77f828a7d6414067e61e442d3ab8580bba8"
       ],
       "migrations": []
     }
