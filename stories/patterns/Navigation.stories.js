@@ -43,7 +43,6 @@ const navigation = (active = "bids") => `
           <div class="nav-submenu is-expanded"><div class="nav-submenu-inner">
             <button class="nav-link nav-sublink ${active === "companyData" ? "active" : ""}" type="button"><span class="nav-link-label">Dados da Empresa</span></button>
           </div></div>
-          <button class="nav-link ${active === "designSystem" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("bookOpen")}</span><span class="nav-link-label">Design System</span></button>
         </div>
       </nav>
       <div class="sidebar-footer"><div class="sidebar-environment"><span class="environment-dot" aria-hidden="true"></span><div><strong class="environment-badge">Homologação</strong><small>Ambiente de validação</small></div></div></div>

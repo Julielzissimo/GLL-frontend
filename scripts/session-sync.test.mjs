@@ -643,19 +643,15 @@ test("navigation writes readable URLs without discarding unrelated parameters", 
   assert.equal(removedSettingsRoute.isKnownPage, false);
 });
 
-test("design system route is available to administrators and blocked for analysts", () => {
+test("the removed Design System route returns every profile to the home page", () => {
   const app = client();
-  app.appState.currentUserRole = "Administrador";
-  assert.equal(app.resolveAuthorizedPage("designSystem"), "designSystem");
-  app.appState.currentUserRole = "Analista";
-  assert.equal(app.resolveAuthorizedPage("designSystem"), "home");
-});
-
-test("production blocks the Design System route for every profile", () => {
-  const app = client(backend(), { session: { user } }, { designSystemEnabled: false });
   for (const role of ["Administrador", "Analista"]) {
     app.appState.currentUserRole = role;
     assert.equal(app.resolveAuthorizedPage("designSystem"), "home");
+    app.location.search = "?page=configuracoes%2Fdesign-system";
+    const route = app.readNavigationRoute();
+    assert.equal(route.page, "home");
+    assert.equal(route.isKnownPage, false);
   }
 });
 

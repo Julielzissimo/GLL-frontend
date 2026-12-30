@@ -53,36 +53,16 @@ test("the catalog uses the application component source", () => {
   assert.equal((html.match(/class="[^"]*modal-close-button/g) || []).length, 12);
 });
 
-test("foundation samples comply with the app content security policy", () => {
-  const context = vm.createContext({
-    window: {},
-    document: { documentElement: {} },
-    getComputedStyle: () => ({ getPropertyValue: () => "token-value" }),
-  });
+test("the internal catalog is removed while shared design resources remain", () => {
+  assert.doesNotMatch(html, /id="navDesignSystemButton"|id="designSystemPage"|data-navigation-page="designSystem"/);
+  assert.doesNotMatch(app, /designSystemEnabled|designSystemCatalog|showDesignSystem|configuracoes\/design-system/);
+  assert.match(app, /if \(page === "designSystem"\) return "home"/);
+  const context = vm.createContext({ window: {} });
   vm.runInContext(componentsSource, context);
-  const foundations = context.window.GLLDesignSystem.foundationsMarkup();
-  assert.doesNotMatch(foundations, /style=/);
-  assert.match(foundations, /data-color="forest"/);
-  assert.match(foundations, /data-color="danger"/);
-});
-
-test("the internal catalog is wired to the administrator-only route", () => {
-  assert.doesNotMatch(html, /id="designSystemAccessCard"|id="openDesignSystemButton"/);
-  assert.match(html, /id="navDesignSystemButton"[^>]*data-navigation-page="designSystem"/);
-  assert.match(html, /id="designSystemPage"[^>]*hidden/);
-  assert.match(app, /designSystem:\s*"configuracoes\/design-system"/);
-  assert.match(app, /page === "designSystem" && !isCurrentUserAdmin\(\)\) return "home"/);
-  assert.doesNotMatch(app, /designSystemAccessCard/);
-});
-
-test("production hides and blocks the internal Design System while homologation keeps it enabled", () => {
-  const homologTarget = build.slice(build.indexOf("homolog: {"), build.indexOf("production: {"));
-  const productionTarget = build.slice(build.indexOf("production: {"), build.indexOf("prod: null"));
-  assert.match(homologTarget, /designSystemEnabled:\s*true/);
-  assert.match(productionTarget, /commercialProposalsEnabled:\s*false/);
-  assert.match(productionTarget, /designSystemEnabled:\s*false/);
-  assert.match(app, /page === "designSystem" && GLL_CONFIG\.designSystemEnabled === false\) return "home"/);
-  assert.match(app, /const showDesignSystemAccess = showUserManagement && GLL_CONFIG\.designSystemEnabled !== false/);
+  assert.ok(context.window.GLLDesignSystem.COMPONENTS);
+  assert.ok(context.window.GLLDesignSystem.TOKENS);
+  assert.equal(context.window.GLLDesignSystem.mountCatalog, undefined);
+  assert.doesNotMatch(build, /designSystemEnabled/);
 });
 
 test("storybook is local-only and not part of the Pages artifact", () => {
