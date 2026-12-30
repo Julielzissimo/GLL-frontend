@@ -473,7 +473,7 @@ function createOrganizationChat({ getClient, getOrganizationId, getOrganizationN
         .eq("organization_id", organizationId);
       if (historyStart) messageQuery = messageQuery.gte("created_at", historyStart);
       const [memberResult, messageResult, presenceResult] = await Promise.all([
-        client.from("app_users").select("auth_user_id,name,full_name,display_name,avatar_path,access_revoked_at").eq("organization_id", organizationId),
+        client.rpc("list_organization_directory"),
         messageQuery.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100),
         client.from("organization_chat_presence").select("user_id,last_seen_at,typing_at").eq("organization_id", organizationId),
       ]);
@@ -688,7 +688,11 @@ function createOrganizationChat({ getClient, getOrganizationId, getOrganizationN
     resizeComposer();
   }
 
-  return { bind, close, handleIncomingMessage, refreshUnreadCount, startUnreadTracking, stopUnreadTracking };
+  function refreshFromBroadcast() {
+    void refreshUnreadCount();
+    if (active) void refresh();
+  }
+  return { bind, close, handleIncomingMessage, refreshUnreadCount, refreshFromBroadcast, startUnreadTracking, stopUnreadTracking };
 }
 
 window.GLLOrganizationChat = { createOrganizationChat };

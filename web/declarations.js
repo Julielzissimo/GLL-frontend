@@ -209,7 +209,9 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
     return getClient?.() || null;
   }
 
+  let contextGeneration = 0;
   async function loadAll(force = false) {
+    const generation = contextGeneration;
     if (state.loaded && !force) return;
     if (state.loading && !force) return state.loading;
     state.loading = (async () => {
@@ -224,6 +226,7 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
           supabase.from("declaration_documents").select("*").order("generated_at", { ascending: false }),
           supabase.rpc("list_declaration_bids"),
         ]);
+        if (generation !== contextGeneration) return;
         const declarationSettings = assertResult(settingsResult) || defaultSettings(context);
         const organization = assertResult(organizationResult);
         state.settings = {
@@ -235,6 +238,7 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
         state.history = assertResult(historyResult) || [];
         state.bids = assertResult(bidsResult) || [];
         await loadAssetUrls();
+        if (generation !== contextGeneration) return;
       } else {
         const local = readLocal(context);
         const company = readCompanyLocal(context).organization || {};
@@ -257,11 +261,12 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
       resetGenerator(false);
       renderLibrary();
       renderHistory();
-    })().finally(() => { state.loading = null; });
+    })().finally(() => { if (generation === contextGeneration) state.loading = null; });
     return state.loading;
   }
 
   async function loadAssetUrls() {
+    const generation = contextGeneration;
     const supabase = client();
     for (const urlKey of ["logoUrl", "watermarkUrl"]) {
       if (state[urlKey]?.startsWith("blob:")) URL.revokeObjectURL(state[urlKey]);
@@ -277,6 +282,7 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
       const path = state.settings?.[pathKey];
       if (!path) continue;
       const result = await storageBucket(supabase, ASSET_BUCKET).download(path);
+      if (generation !== contextGeneration) return;
       if (result.error || !result.data) {
         const detail = result.error?.message ? ` ${result.error.message}` : "";
         throw new Error(`Não foi possível carregar a ${label} configurada para o papel timbrado.${detail}`);
@@ -839,6 +845,7 @@ export function createDeclarationsFeature({ getClient, getContext, getBids, navi
   }
 
   function reset() {
+    contextGeneration += 1;
     state.loaded = false; state.loading = null; state.settings = null; state.templates = []; state.history = []; state.bids = []; state.selectedIds = [];
     for (const urlKey of ["logoUrl", "watermarkUrl"]) {
       if (state[urlKey]?.startsWith("blob:")) URL.revokeObjectURL(state[urlKey]);

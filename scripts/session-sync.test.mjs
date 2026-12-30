@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import test from "node:test";
 import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "../web/download-button.js";
+import * as organizationContext from "../web/organization-context.js";
 
 const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
@@ -13,6 +14,36 @@ const classicSource = source
   .replace(/^import \{ formatCnpj, isValidCnpj \} from "\.\/company-data\.js";\r?\n/m, "");
 const application = classicSource.slice(0, classicSource.lastIndexOf('withBlockingLoading(main, "Verificando sessão…")'));
 const user = { email: "test@example.test", name: "Teste" };
+
+test("notification dismissals remain separate for each organization", async () => {
+  const app = client();
+  const methods = Object.getPrototypeOf(app.store);
+  const records = new Map();
+  app.store.client = {
+    from(table) {
+      assert.equal(table, "user_notification_states");
+      const filters = {};
+      const query = {
+        select() { return query; },
+        eq(key, value) { filters[key] = value; return query; },
+        async maybeSingle() { return { data: records.get(`${filters.organization_id}:${filters.user_id}`) || null }; },
+        async upsert(row, options) {
+          assert.equal(options.onConflict, "organization_id,user_id");
+          records.set(`${row.organization_id}:${row.user_id}`, row);
+          return { error: null };
+        },
+      };
+      return query;
+    },
+  };
+  app.store.organizationId = "a";
+  await methods.saveDismissedNotificationIds.call(app.store, ["document:1"], "uid");
+  app.store.organizationId = "b";
+  assert.equal((await methods.getDismissedNotificationIds.call(app.store, "uid")).length, 0);
+  await methods.saveDismissedNotificationIds.call(app.store, ["document:2"], "uid");
+  app.store.organizationId = "a";
+  assert.equal((await methods.getDismissedNotificationIds.call(app.store, "uid"))[0], "document:1");
+});
 
 test("feed descreve alterações específicas do edital e do orçamento", () => {
   const { bidActivityDescription } = client();
@@ -463,7 +494,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     removeEventListener: (name) => listeners.delete(name),
   };
   const context = vm.createContext({
-    console, URL, URLSearchParams, Intl, Date,
+    console, URL, URLSearchParams, Intl, Date, Headers, Request, ...organizationContext,
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
@@ -481,7 +512,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
         reset() {}, updateAvailability() {},
       };
     },
-    window: { GLL_CONFIG: { supabaseUrl: "https://test.invalid", supabaseAnonKey: "test", sessionIdleTimeoutMinutes: 30, sessionMaxLifetimeHours: 8, ...config }, location, history, localStorage, ...events },
+    window: { GLL_CONFIG: { supabaseUrl: "https://test.invalid", supabaseAnonKey: "test", sessionIdleTimeoutMinutes: 30, sessionMaxLifetimeHours: 8, ...config }, location, history, localStorage, sessionStorage: localStorage, ...events },
     document: { hidden: false, body, getElementById: element, querySelector: (selector) => selector === "dialog:modal" ? activeModal : null, querySelectorAll: () => [], createElement: () => element("syncNotice"), ...events },
     setTimeout: (fn) => { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout: (id) => timers.delete(id),
@@ -506,6 +537,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   api.store.getBidActivity = async () => structuredClone(db.tables.bid_activity || []);
   api.store.getUsers = async () => structuredClone(db.users);
   api.store.getUser = async () => db.users[0] || null;
+  api.store.resolveOrganizationUser = async (authUser) => api.store.getUser(authUser.email);
   api.store.getDismissedNotificationIds = async (userId) => structuredClone(db.notificationStates.get(userId) || []);
   api.store.saveDismissedNotificationIds = async (ids, userId) => db.notificationStates.set(userId, structuredClone(ids));
   api.store.client = {
