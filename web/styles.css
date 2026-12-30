@@ -6197,6 +6197,9 @@ html.is-loading { overflow: hidden; }
 
 .workspace-summary {
   display: flex;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
   min-width: 0;
   align-items: center;
   gap: var(--space-md);
@@ -6206,6 +6209,43 @@ html.is-loading { overflow: hidden; }
   background: var(--gll-ink);
   color: var(--gll-selection-bg);
 }
+
+.organization-switcher { min-width: 0; }
+.workspace-summary:focus-visible, .organization-option:focus-visible {
+  outline: 2px solid var(--gll-focus);
+  outline-offset: 2px;
+}
+.organization-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(280px, calc(100vw - 16px));
+  max-height: min(320px, calc(100vh - 16px));
+  overflow: auto;
+  padding: var(--gll-space-2);
+  border: 1px solid var(--gll-line-strong);
+  border-radius: var(--gll-radius-md);
+  background: var(--gll-paper);
+  color: var(--gll-ink);
+  box-shadow: var(--gll-shadow-md);
+}
+.organization-option, .organization-choice-list button {
+  display: block;
+  width: 100%;
+  min-height: var(--gll-control-height);
+  padding: var(--gll-space-2) var(--gll-space-3);
+  border: 0;
+  border-radius: var(--gll-radius-sm);
+  background: transparent;
+  color: var(--gll-ink);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.organization-option:hover, .organization-option[aria-current], .organization-choice-list button:hover {
+  background: var(--gll-selection-bg);
+}
+.organization-choice-list { display: grid; gap: var(--gll-space-2); margin-block: var(--gll-space-4); }
 
 .workspace-avatar {
   display: grid;

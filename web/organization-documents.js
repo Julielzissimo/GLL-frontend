@@ -746,7 +746,9 @@ export function createOrganizationDocumentsFeature({
     dialog?.querySelector('[data-action="cancel-delete"]')?.focus();
   }
 
+  let contextGeneration = 0;
   async function load() {
+    const generation = contextGeneration;
     state.loading = true;
     state.error = "";
     state.loaded = false;
@@ -754,6 +756,7 @@ export function createOrganizationDocumentsFeature({
     try {
       const gateway = api();
       const [documents, settings] = await Promise.all([gateway.listDocuments(), gateway.getSettings()]);
+      if (generation !== contextGeneration) return;
       state.documents = Array.isArray(documents) ? documents : [];
       state.selectedDocumentIds = reconcileDocumentSelection(state.selectedDocumentIds, state.documents);
       state.settings = { alertDays: DEFAULT_ALERT_DAYS, ...(settings || {}) };
@@ -763,6 +766,7 @@ export function createOrganizationDocumentsFeature({
       render();
       focusPendingDocument();
     } catch (error) {
+      if (generation !== contextGeneration) return;
       state.loading = false;
       state.loaded = false;
       state.error = error?.message || "Tente novamente em instantes.";
@@ -1096,6 +1100,7 @@ export function createOrganizationDocumentsFeature({
       if (state.loaded) focusPendingDocument();
     },
     reset() {
+      contextGeneration += 1;
       state.loaded = false;
       state.loading = false;
       state.error = "";

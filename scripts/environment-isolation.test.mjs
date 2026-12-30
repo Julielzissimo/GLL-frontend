@@ -60,3 +60,24 @@ test("production enables promoted Radar document lookup without metadata fallbac
   assert.equal(config.radarDocumentsFallbackEnabled, true);
   assert.equal(config.radarDetailsFallbackEnabled, false);
 });
+
+test("Auth redirects stay on the canonical origin for each environment", () => {
+  for (const [target, expected] of [
+    ["homolog", "https://xn--licigesto-s2a.com.br/homolog/"],
+    ["production", "https://www.xn--licigesto-s2a.com.br/"],
+  ]) {
+    const result = build(target);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readRuntimeConfig(target).authRedirectUrl, expected);
+  }
+});
+
+test("manual Cloudflare metadata requires a full SHA and is restricted to homolog", () => {
+  const commit = "a".repeat(40);
+  assert.notEqual(build("homolog", { GLL_PUBLICATION_METHOD: "manual-cloudflare", GLL_SOURCE_COMMIT: "abc" }).status, 0);
+  assert.notEqual(build("production", { GLL_PUBLICATION_METHOD: "manual-cloudflare", GLL_SOURCE_COMMIT: commit }).status, 0);
+  const result = build("homolog", { GLL_PUBLICATION_METHOD: "manual-cloudflare", GLL_SOURCE_COMMIT: commit });
+  assert.equal(result.status, 0, result.stderr);
+  const metadata = JSON.parse(readFileSync(new URL("../dist/homolog/deployment.json", import.meta.url), "utf8"));
+  assert.deepEqual(metadata, { environment: "homolog", commit, publication_method: "manual-cloudflare" });
+});

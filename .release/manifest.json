@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-30-issue-796-homolog",
+  "release_id": "2026-12-30-issue-798-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3760,6 +3760,30 @@
         "f99d23abff19a0252801bbf8ed6557cee65cb908"
       ],
       "migrations": []
+    },
+    {
+      "id": "ISSUE-798",
+      "backend_commits": [
+        "97a7d3bd46dc573f75dfed6172c267ef4f4acded",
+        "dae5aad5e3c760f32417c4b7eded5215a98f9a0e",
+        "d62a1c095ebb9b8cb823231dc101b9326ad17cdb",
+        "79c43c29d1da887264228fc6a348f02efbccb798",
+        "f0e419c9ea3dd8fe8b5f8d580ccf4d7a40e2a45e",
+        "72aded426063bbf4f78aa13e355e577dffce9981",
+        "7f2b63ddcc0c612cfd5cbb5fa567cdeada27e7f5",
+        "75a16c4ff9c4523290d1d03e3fee6bc484d94ed3"
+      ],
+      "frontend_commits": [
+        "c18f53ac459c8da1012d8514b4c068c017ca93e5",
+        "16fd919a2f7bcadabf543fc72711e157cc47dbc4",
+        "db3046f516544b8bb457b13ab58de46f168a22c7"
+      ],
+      "migrations": [
+        "supabase/migrations/20261230120000_multi_organization_memberships.sql",
+        "supabase/migrations/20261230120100_multi_organization_invitations.sql",
+        "supabase/migrations/20261230120200_multi_organization_broadcasts.sql",
+        "supabase/migrations/20261230120300_multi_organization_chat_notifications.sql"
+      ]
     }
   ]
 }

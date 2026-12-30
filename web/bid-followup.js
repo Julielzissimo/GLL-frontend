@@ -367,7 +367,9 @@ export function createBidFollowupFeature({
     }
   }
 
-  function refreshNotifications({ notifyMessageId = null } = {}) {
+  let notificationSignalAt = 0;
+  function refreshNotifications({ notifyMessageId = null, notifyRecent = false } = {}) {
+    if (notifyRecent) notificationSignalAt = Date.now();
     if (notifyMessageId) pendingNotificationMessageIds.add(String(notifyMessageId));
     notificationRefreshPending = true;
     if (notificationFlight) return notificationFlight;
@@ -395,13 +397,15 @@ export function createBidFollowupFeature({
         if (!valid()) return [];
         const notifyMessageIds = notifications.filter((row) =>
           !knownNotificationIds.has(String(row.message_id)) &&
-          (notificationsInitialized || pendingNotificationMessageIds.has(String(row.message_id)))
+          (notificationsInitialized || pendingNotificationMessageIds.has(String(row.message_id))
+            || (notificationSignalAt && Date.parse(row.created_at) >= notificationSignalAt - 10_000))
         ).map((row) => String(row.message_id));
         notifications.forEach((row) => {
           knownNotificationIds.add(String(row.message_id));
           pendingNotificationMessageIds.delete(String(row.message_id));
         });
         notificationsInitialized = true;
+        notificationSignalAt = 0;
         onNotificationsChanged(notifications, { notifyMessageIds });
       }
       return notifications;
@@ -586,6 +590,7 @@ export function createBidFollowupFeature({
     notificationFlight = null;
     notificationRefreshPending = false;
     notificationsInitialized = false;
+    notificationSignalAt = 0;
     knownNotificationIds.clear();
     pendingNotificationMessageIds.clear();
     messages = [];

@@ -790,6 +790,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
   }
 
   async function loadCatalogs() {
+    const generation = contextGeneration;
     if (state.loadingCatalogs) return;
     state.loadingCatalogs = true;
     state.catalogsError = "";
@@ -806,6 +807,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
           .single(),
         loadPlatformCatalog(),
       ]);
+      if (generation !== contextGeneration) return;
       if (modalitiesResult.status === "rejected") throw modalitiesResult.reason;
       if (statesResult.status === "rejected") throw statesResult.reason;
       if (platformCatalogResult.status === "rejected") throw platformCatalogResult.reason;
@@ -829,9 +831,11 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
       await loadMunicipalities(byId("radarUf").value);
       void loadPlatformMetrics();
     } catch (error) {
+      if (generation !== contextGeneration) return;
       state.catalogsError = error?.message || "Não foi possível carregar os filtros do Radar.";
       state.initialized = true;
     } finally {
+      if (generation !== contextGeneration) return;
       state.loadingCatalogs = false;
       setCatalogFeedback();
       updateSearchAvailability();
@@ -1142,6 +1146,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
   }
 
   async function loadMunicipalityLabels(results) {
+    const generation = contextGeneration;
     const ids = [...new Set(results.map((result) => Number(result.municipalityIbgeId)).filter((id) => Number.isSafeInteger(id) && id > 0))];
     if (!ids.length) {
       state.municipalityNames = new Map();
@@ -1151,7 +1156,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
       const { data, error } = await client().functions.invoke("radar-search", {
         body: { action: "municipality-labels", ids: ids.slice(0, 100) },
       });
-      if (error || !Array.isArray(data?.municipalities)) return;
+      if (generation !== contextGeneration || error || !Array.isArray(data?.municipalities)) return;
       state.municipalityNames = new Map(data.municipalities.map((row) => [Number(row.ibge_id), row.name]));
     } catch {
       // A falha no rótulo do município não deve invalidar os resultados da busca.
@@ -1159,6 +1164,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
   }
 
   async function loadItemCounts(results) {
+    const generation = contextGeneration;
     const ids = results.map((result) => result.numberControlPncp).filter(Boolean);
     if (!ids.length) return;
     if (state.view !== "favorites" && isRadarCatalogReadOnly(state.catalogSource)) {
@@ -1169,7 +1175,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
       const { data, error } = await client().functions.invoke("radar-search", {
         body: { action: "item-counts", ids: [...new Set(ids)].slice(0, 100) },
       });
-      if (error) return;
+      if (generation !== contextGeneration || error) return;
       for (const row of Array.isArray(data?.items) ? data.items : []) {
         const count = row.disponibilidade_origem === "no_items_confirmed" ? 0
           : row.versao_sincronizacao ? row.quantidade_itens : row.quantidade_itens_esperada;
@@ -1182,7 +1188,9 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
     }
   }
 
+  let contextGeneration = 0;
   async function loadFavoritesPage(page = 1) {
+    const generation = contextGeneration;
     state.view = "favorites";
     state.favoritesPage = Math.max(1, Number(page) || 1);
     state.favoritesLoading = true;
@@ -1193,8 +1201,10 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
         throw new Error("O serviço de favoritos não está disponível.");
       }
       const result = await actions.loadFavoritesPage({ page: state.favoritesPage, pageSize: 20 });
+      if (generation !== contextGeneration) return;
       state.favoritesResults = Array.isArray(result?.results) ? result.results : [];
       await loadItemCounts(state.favoritesResults);
+      if (generation !== contextGeneration) return;
       state.favoriteIds = new Set(Array.isArray(result?.favoriteIds) ? result.favoriteIds : []);
       state.favoritesPagination = {
         page: Number(result?.page || state.favoritesPage),
@@ -1208,10 +1218,12 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
         return await loadFavoritesPage(state.favoritesPage - 1);
       }
     } catch (error) {
+      if (generation !== contextGeneration) return;
       state.favoritesError = error instanceof Error ? error.message : "Não foi possível carregar os favoritos.";
       state.favoritesResults = [];
       state.favoritesPagination = null;
     } finally {
+      if (generation !== contextGeneration) return;
       state.favoritesLoading = false;
       renderResults();
     }
@@ -1224,6 +1236,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
   }
 
   async function toggleFavorite(result) {
+    const generation = contextGeneration;
     const id = String(result?.numberControlPncp || "");
     if (!id || typeof actions.setFavorite !== "function" || state.favoriteUpdatingIds.has(id)) return;
     const shouldFavorite = !state.favoriteIds.has(id);
@@ -1231,13 +1244,16 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
     renderResults();
     try {
       const isFavorite = await actions.setFavorite(result, shouldFavorite);
+      if (generation !== contextGeneration) return;
       if (isFavorite) state.favoriteIds.add(id);
       else state.favoriteIds.delete(id);
       toast(isFavorite ? "Licitação adicionada aos favoritos." : "Licitação removida dos favoritos.", "success");
       if (state.view === "favorites" && !isFavorite) await loadFavoritesPage(state.favoritesPage);
     } catch (error) {
+      if (generation !== contextGeneration) return;
       toast(error instanceof Error ? error.message : "Não foi possível atualizar o favorito.", "error");
     } finally {
+      if (generation !== contextGeneration) return;
       state.favoriteUpdatingIds.delete(id);
       renderResults();
     }
@@ -1268,6 +1284,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
   }
 
   async function runSearch({ page = 1, refreshCoverage = false, scrollToResults = false } = {}) {
+    const generation = contextGeneration;
     if (!state.catalogsLoaded) {
       await loadCatalogs();
       if (!state.catalogsLoaded) return;
@@ -1318,6 +1335,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
             .catch((error) => ({ error }))
           : Promise.resolve(null),
       ]);
+      if (generation !== contextGeneration) return;
       const { data, error } = searchResult;
       if (error) throw error;
       if (!data || !Array.isArray(data.results) || !data.pagination || !data.coverage) {
@@ -1336,12 +1354,15 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
       state.catalogSource = data.metadata?.catalogSource || "local";
       state.hasSearched = true;
       await Promise.all([loadMunicipalityLabels(state.results), loadItemCounts(state.results)]);
+      if (generation !== contextGeneration) return;
       if (typeof actions.loadFavoriteIds === "function") {
         state.favoriteState = "loading";
         renderResults();
         try {
           const identifiers = state.results.map((result) => result.numberControlPncp).filter(Boolean);
-          state.favoriteIds = new Set(await actions.loadFavoriteIds(identifiers));
+          const favorites = await actions.loadFavoriteIds(identifiers);
+          if (generation !== contextGeneration) return;
+          state.favoriteIds = new Set(favorites);
           state.favoriteState = "ready";
         } catch {
           state.favoriteState = "error";
@@ -1353,9 +1374,11 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
         toast("A atualização da cobertura foi solicitada.", "info");
       }
     } catch (error) {
+      if (generation !== contextGeneration) return;
       state.error = await describeFunctionError(error, "Não foi possível pesquisar as licitações agora.");
       if (!state.hasSearched) state.results = [];
     } finally {
+      if (generation !== contextGeneration) return;
       state.searching = false;
       state.updating = false;
       updateSearchAvailability();
@@ -1685,6 +1708,7 @@ export function createRadarSearchFeature({ getClient, getUserRole = () => null, 
       if (state.hasSearched) return await runSearch({ page: Number(state.pagination?.page || 1) });
     },
     reset() {
+      contextGeneration += 1;
       byId("radarModalityDialog")?.close();
       state.draftModalities = null;
       state.initialized = false;

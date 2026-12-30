@@ -13,7 +13,7 @@ const TARGETS = {
     storageSuffix: "homolog",
     supabaseUrl: "https://dwotbzrjcetizyygzoty.supabase.co",
     supabaseAnonKey: "sb_publishable_Xud-GtYCKZdIsXkAaa43rA_pXPqGTPn",
-    authRedirectUrl: "https://www.xn--licigesto-s2a.com.br/homolog/",
+    authRedirectUrl: "https://xn--licigesto-s2a.com.br/homolog/",
     sessionIdleTimeoutMinutes: 120,
     sessionMaxLifetimeHours: 8,
     commercialProposalsEnabled: true,
@@ -49,6 +49,15 @@ const target = TARGETS[targetName];
 if (!target) {
   console.error("Uso: node scripts/build-web.mjs <homolog|production>");
   process.exit(1);
+}
+
+const publicationMethod = process.env.GLL_PUBLICATION_METHOD?.trim() || "";
+const sourceCommit = process.env.GLL_SOURCE_COMMIT?.trim() || "";
+if (publicationMethod && (publicationMethod !== "manual-cloudflare" || target.environment !== "homolog")) {
+  throw new Error("Método de publicação inválido para este ambiente.");
+}
+if (publicationMethod && !/^[0-9a-f]{40}$/.test(sourceCommit)) {
+  throw new Error("Informe o SHA completo do commit em GLL_SOURCE_COMMIT.");
 }
 
 const configuredUrl = process.env.GLL_SUPABASE_URL?.trim();
@@ -174,5 +183,13 @@ await writeFile(
     .replace('./radar-details.js', `./radar-details.js?v=${assetVersion}`),
   "utf8",
 );
+
+if (publicationMethod) {
+  await writeFile(
+    resolve(outputDir, "deployment.json"),
+    JSON.stringify({ environment: target.environment, commit: sourceCommit, publication_method: publicationMethod }, null, 2) + "\n",
+    "utf8",
+  );
+}
 
 console.log(`GLL Web ${target.label} gerado em ${outputDir}`);

@@ -157,6 +157,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     permanentFields: new Set(),
   };
   let pendingDiscardRequest = null;
+  let contextGeneration = 0;
   const generatingProposalIds = new Set();
 
   function client() {
@@ -170,10 +171,14 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function loadList() {
-    [state.list, state.bids] = await Promise.all([
+    const generation = contextGeneration;
+    const [list, bids] = await Promise.all([
       rpc("list_commercial_proposals"),
       rpc("list_commercial_proposal_bids"),
     ]);
+    if (generation !== contextGeneration) return;
+    state.list = list;
+    state.bids = bids;
     state.loaded = true;
   }
 
@@ -646,7 +651,10 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function openEditor(id) {
-    state.editor = await rpc("get_commercial_proposal_editor", { p_proposal_id: id });
+    const generation = contextGeneration;
+    const editor = await rpc("get_commercial_proposal_editor", { p_proposal_id: id });
+    if (generation !== contextGeneration) return;
+    state.editor = editor;
     state.editor.items.forEach((item) => {
       item.technical_text = normalizeTechnicalDescription(item.technical_text);
       if (item.override_technical_description !== null && item.override_technical_description !== undefined) {
@@ -1680,15 +1688,18 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   });
 
   async function showPage() {
+    const generation = contextGeneration;
     if (state.editor) {
       renderEditor();
       return;
     }
     await loadList();
+    if (generation !== contextGeneration) return;
     renderList();
   }
 
   function reset() {
+    contextGeneration += 1;
     if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
     pendingDiscardRequest = null;
     Object.assign(state, {
