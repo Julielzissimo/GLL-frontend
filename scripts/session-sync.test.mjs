@@ -498,7 +498,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     callbacks.forEach((callback) => callback());
   };
   vm.runInContext(`
-    renderSuppliers = renderBids = renderDetails = renderQuotations = renderUsers = () => {};
+    renderBids = renderDetails = renderQuotations = renderUsers = () => {};
     clearBidForm = clearQuotationForm = setPage = updateMainNavigationState = () => {};
     showToast = (...args) => toastCalls.push(args);
   `, context);
@@ -1135,26 +1135,18 @@ test("access removal closes the authenticated view", async () => {
   assert.equal(app.appState.bids.length, 0);
 });
 
-test("supplier search normalizes accents and tags without duplicates", () => {
-  const c = client();
-  const tags = vm.runInContext('parseSupplierTags("Informática, informática; papel A4, , LIMPEZA")', c.context);
-  assert.deepEqual(Array.from(tags), ["Informática", "papel A4", "LIMPEZA"]);
-  assert.equal(vm.runInContext('supplierSearchText("INFORMÁTICA")', c.context), "informatica");
-});
-
-test("supplier updates synchronize between sessions and clear on logout", async () => {
-  const db = backend();
-  const a = client(db);
-  const b = client(db);
-  await a.restoreSession();
-  await b.restoreSession();
-  db.tables.suppliers.push({ id: 1, name: "Loja de teste", website: "", contact: "", tags: ["papelaria"] });
-  b.appState.activePage = "suppliers";
-  db.broadcast("organization:org-1", "organization-data-changed", { resource: "suppliers" });
-  await b.flush();
-  assert.equal(b.appState.suppliers[0].name, "Loja de teste");
-  await b.logout();
-  assert.equal(b.appState.suppliers.length, 0);
+test("the removed suppliers page redirects to the overview and does not load supplier data", async () => {
+  const app = client();
+  app.location.search = "?page=fornecedores";
+  assert.equal(app.readNavigationRoute().isKnownPage, false);
+  assert.equal(app.readNavigationRoute().page, "home");
+  assert.equal(app.resolveAuthorizedPage("suppliers"), "home");
+  const requested = [];
+  const getAll = app.store.getAll;
+  app.store.getAll = async (table) => { requested.push(table); return getAll(table); };
+  await app.restoreSession();
+  assert.ok(!requested.includes("suppliers"));
+  assert.ok(!requested.includes("supplier_products"));
 });
 
 test("bid revenue uses only won items for approved, billed, disputed, and discarded bids", () => {
