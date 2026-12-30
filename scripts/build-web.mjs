@@ -110,6 +110,7 @@ await writeFile(
 
 const assetVersion = createHash("sha256")
   .update(await readFile(resolve(sourceDir, "app.js")))
+  .update(await readFile(resolve(sourceDir, "download-button.js")))
   .update(await readFile(resolve(sourceDir, "file-storage.js")))
   .update(await readFile(resolve(sourceDir, "finance.js")))
   .update(await readFile(resolve(sourceDir, "finance-service.js")))

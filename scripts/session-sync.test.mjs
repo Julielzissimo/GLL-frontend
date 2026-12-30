@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import test from "node:test";
+import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "../web/download-button.js";
 
 const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
@@ -463,6 +464,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   };
   const context = vm.createContext({
     console, URL, URLSearchParams, Intl, Date,
+    downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
     createBidFollowupFeature: (options = {}) => {

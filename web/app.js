@@ -1,6 +1,7 @@
 ﻿import { createBidFollowupFeature } from "./bid-followup.js";
 const STATUS_OPTIONS = ["Em Analise", "Aguard. Disputa", "Descartada", "Aprovada", "Em Fornecimento", "Faturado", "Desclassificado", "Disputada"];
 import { formatCnpj, isValidCnpj } from "./company-data.js";
+import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "./download-button.js";
 
 const storageBucket = globalThis.window?.GLLFileStorage?.storageBucket || ((client, bucket) => client.storage.from(bucket));
 const WON_ITEM_STATUSES = ["Aprovada", "Em Fornecimento", "Faturado", "Desclassificado", "Disputada"];
@@ -3305,7 +3306,10 @@ function bindEvents() {
       requestDeleteBidAttachment(button);
       return;
     }
-    withBlockingLoading(handleBidAttachmentAction, "Processando arquivo…")(event);
+    if (button.dataset.attachmentAction === "download") {
+      void runButtonDownload(button, () => handleBidAttachmentAction(button))
+        .catch((error) => showToast(error.message || "Não foi possível baixar o arquivo do edital.", "error"));
+    }
   });
   refs.clearBidButton.addEventListener("click", () => clearBidForm({ openEditor: true }));
   refs.deleteBidButton.addEventListener("click", requestDeleteCurrentBid);
@@ -6783,14 +6787,17 @@ function renderBidAttachment(bid) {
   refs.editalFile.disabled = isUploading || attachments.length >= MAX_EDITAL_FILES;
   const actionDisabled = isUploading ? " disabled" : "";
   const attachmentMarkup = attachments.length
-    ? attachments.map((attachment, index) => `
+    ? attachments.map((attachment, index) => {
+      const downloadKey = `bid:${attachment.path}`;
+      return `
       <div class="attachment-panel">
         <span><strong>${escapeHtml(attachment.name)}</strong><small>${formatFileSize(attachment.size)}</small></span>
         <span class="attachment-actions">
-          <button class="quiet-action compact-action" type="button" data-attachment-action="download" data-attachment-index="${index}"${actionDisabled}>Baixar</button>
+          <button class="quiet-action compact-action" type="button" data-attachment-action="download" data-attachment-index="${index}" ${downloadButtonAttributes(downloadKey, { disabled: isUploading })}>${downloadButtonContent(downloadKey, "Baixar")}</button>
           <button class="danger-action compact-action" type="button" data-attachment-action="delete" data-attachment-index="${index}"${actionDisabled}>Remover</button>
         </span>
-      </div>`).join("")
+      </div>`;
+    }).join("")
     : isUploading ? "" : `<div class="empty-state compact-empty">Nenhum arquivo anexado.</div>`;
   const uploadMarkup = isUploading
     ? `<div class="attachment-upload-status" role="status">
@@ -6885,34 +6892,23 @@ function removePublicSessionLink() {
   showToast("Link removido. Salve o edital para confirmar.");
 }
 
-async function handleBidAttachmentAction(event) {
-  refs.bidFormError.textContent = "";
+async function handleBidAttachmentAction(button) {
   if (bidAttachmentUploadPromise) return;
-  const button = event.target.closest("[data-attachment-action]");
-  if (!button) return;
   const bid = appState.bids.find((row) => row.id === appState.currentBidId);
   const attachment = normalizeBidAttachments(bid)[Number(button.dataset.attachmentIndex)];
   if (!attachment) {
-    refs.bidFormError.textContent = "Arquivo do edital não encontrado.";
-    return;
+    throw new Error("Arquivo do edital não encontrado.");
   }
-  button.disabled = true;
-  try {
-    const blob = await store.downloadBidAttachment(attachment);
-    const objectUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = attachment.name || "edital";
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    showToast("Download do edital iniciado.");
-  } catch (error) {
-    refs.bidFormError.textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
+  const blob = await store.downloadBidAttachment(attachment);
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = attachment.name || "edital";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  showToast("Download do edital iniciado.");
 }
 
 function requestDeleteBidAttachment(button) {
