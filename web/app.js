@@ -1434,16 +1434,16 @@ class SupabaseStore {
   }
 
   async resolveOrganizationUser(authUser) {
-    const { organizations, last_organization_id } = await this.listMyOrganizations();
+    const { organizations, last_organization_id } = await withAuthBootstrapTimeout(this.listMyOrganizations());
     availableOrganizations = organizations;
     const key = organizationPreferenceKey(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment, authUser.id);
     const tabId = readTabOrganization(window.sessionStorage, key);
     const org = chooseOrganization(organizations, tabId, last_organization_id)
       || (organizations.length ? await promptOrganizationSelection(organizations) : null);
     if (!org) return null;
-    const selected = await this.selectMyOrganization(org.organization_id);
+    const selected = await withAuthBootstrapTimeout(this.selectMyOrganization(org.organization_id));
     this.setOrganization(selected.organization_id);
-    const profile = await this.getOrganizationProfile();
+    const profile = await withAuthBootstrapTimeout(this.getOrganizationProfile());
     if (profile?.auth_user_id !== authUser.id || profile.organization_id !== selected.organization_id) {
       throw new Error("Não foi possível confirmar o vínculo com a organização.");
     }
@@ -4493,7 +4493,7 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
   try {
     sessionResult = sessionOverride
       ? { data: { session: sessionOverride }, error: null }
-      : await store.client.auth.getSession();
+      : await withAuthBootstrapTimeout(store.client.auth.getSession());
     assertSupabase(sessionResult.error);
   } finally {
     recordAuthPerformance("session-read", sessionReadStartedAt);
@@ -4529,7 +4529,7 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
   let user;
   try {
     const firstAccessPromise = store instanceof SupabaseStore
-      ? store.getFirstAccessStatus().catch(() => null)
+      ? withAuthBootstrapTimeout(store.getFirstAccessStatus()).catch(() => null)
       : Promise.resolve(null);
     const currentProfilePromise = store instanceof SupabaseStore
       ? store.resolveOrganizationUser(session.user)
@@ -4543,7 +4543,7 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
       && (!user.auth_access_status || user.auth_access_status === "active");
     mustChangePassword = profileIsActiveForSession
       ? user.must_change_password === true
-      : await store.isPasswordResetRequired();
+      : await withAuthBootstrapTimeout(store.isPasswordResetRequired());
   } finally {
     recordAuthPerformance("access-validation", accessValidationStartedAt);
   }
@@ -4585,7 +4585,8 @@ function restoreSession(sessionOverride = null) {
     pendingSessionRestore = null;
   }
   const attempt = ++authBootstrapAttempt;
-  const promise = withAuthBootstrapTimeout(restoreSessionInternal(attempt, sessionOverride))
+  // A escolha aguarda a pessoa; apenas operações de rede têm prazo.
+  const promise = restoreSessionInternal(attempt, sessionOverride)
     .catch((error) => {
       if (attempt === authBootstrapAttempt) showAuthBootstrapError();
       throw error;
