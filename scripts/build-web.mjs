@@ -13,7 +13,7 @@ const TARGETS = {
     storageSuffix: "homolog",
     supabaseUrl: "https://dwotbzrjcetizyygzoty.supabase.co",
     supabaseAnonKey: "sb_publishable_Xud-GtYCKZdIsXkAaa43rA_pXPqGTPn",
-    authRedirectUrl: "https://www.xn--licigesto-s2a.com.br/homolog/",
+    authRedirectUrl: "https://xn--licigesto-s2a.com.br/homolog/",
     sessionIdleTimeoutMinutes: 120,
     sessionMaxLifetimeHours: 8,
     commercialProposalsEnabled: true,

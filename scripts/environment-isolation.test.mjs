@@ -60,3 +60,14 @@ test("production enables promoted Radar document lookup without metadata fallbac
   assert.equal(config.radarDocumentsFallbackEnabled, true);
   assert.equal(config.radarDetailsFallbackEnabled, false);
 });
+
+test("Auth redirects stay on the canonical origin for each environment", () => {
+  for (const [target, expected] of [
+    ["homolog", "https://xn--licigesto-s2a.com.br/homolog/"],
+    ["production", "https://www.xn--licigesto-s2a.com.br/"],
+  ]) {
+    const result = build(target);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readRuntimeConfig(target).authRedirectUrl, expected);
+  }
+});
