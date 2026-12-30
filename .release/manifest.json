@@ -3767,10 +3767,14 @@
         "97a7d3bd46dc573f75dfed6172c267ef4f4acded",
         "dae5aad5e3c760f32417c4b7eded5215a98f9a0e",
         "d62a1c095ebb9b8cb823231dc101b9326ad17cdb",
-        "79c43c29d1da887264228fc6a348f02efbccb798"
+        "79c43c29d1da887264228fc6a348f02efbccb798",
+        "f0e419c9ea3dd8fe8b5f8d580ccf4d7a40e2a45e",
+        "72aded426063bbf4f78aa13e355e577dffce9981"
       ],
       "frontend_commits": [
-        "c18f53ac459c8da1012d8514b4c068c017ca93e5"
+        "c18f53ac459c8da1012d8514b4c068c017ca93e5",
+        "16fd919a2f7bcadabf543fc72711e157cc47dbc4",
+        "db3046f516544b8bb457b13ab58de46f168a22c7"
       ],
       "migrations": [
         "supabase/migrations/20261230120000_multi_organization_memberships.sql",
