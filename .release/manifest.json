@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-29-dashboard-v005-homolog",
+  "release_id": "2026-12-29-dashboard-1-0-cancelamento-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -1909,20 +1909,6 @@
       "migrations": []
     },
     {
-      "id": "ISSUE-212",
-      "backend_commits": [],
-      "frontend_commits": [
-        "1319350385c6ed486aeb839402304bde03f7b025",
-        "c8264c703438bdd489766be6b89761c502927ce2",
-        "96056920ddc19a488c547af4d525e14d358549a7",
-        "1fc1b243c4925ef157a642078c5f4835bb478e75",
-        "e6a0da375ecea9e664ec363f1aeaddfa3f287a4f",
-        "8257c0f3c455e353516e16e3acc0de39b0e662f8",
-        "26845956b7fe5694d5f0727a06d1e5046fd9fc6b"
-      ],
-      "migrations": []
-    },
-    {
       "id": "ISSUE-215",
       "backend_commits": [],
       "frontend_commits": [
@@ -2660,38 +2646,6 @@
       "frontend_commits": [
         "8e113f906d5343868f9a41acd8980f4cedde4358",
         "25ac47046e3aefefc8b8a3b3fa29d2dadf4181ad"
-      ],
-      "migrations": []
-    },
-    {
-      "id": "ISSUE-385",
-      "backend_commits": [],
-      "frontend_commits": [
-        "873d9f4784e9c752811eb5cc4869b96def7033e0"
-      ],
-      "migrations": []
-    },
-    {
-      "id": "DASHBOARD-FORNECIMENTO-002",
-      "backend_commits": [],
-      "frontend_commits": [
-        "8aac2c093f63bc9d2284e6461a15de895b6fef5f"
-      ],
-      "migrations": []
-    },
-    {
-      "id": "DASHBOARD-FOCUS-REFRESH-001",
-      "backend_commits": [],
-      "frontend_commits": [
-        "e4696df1cc7c04022797a95dff309aec3528b2ee"
-      ],
-      "migrations": []
-    },
-    {
-      "id": "DASHBOARD-FORNECIMENTO-003",
-      "backend_commits": [],
-      "frontend_commits": [
-        "558daac8cd5241697164a18006e6f538cc03639d"
       ],
       "migrations": []
     },
@@ -3766,11 +3720,10 @@
       "migrations": []
     },
     {
-      "id": "ISSUE-785",
+      "id": "ISSUE-788",
       "backend_commits": [],
       "frontend_commits": [
-        "985f0bf29cbcc0b1e2cc8cfac8f028d1c5a44c14",
-        "a534a77f828a7d6414067e61e442d3ab8580bba8"
+        "4757c7e49d910e1cd479ca067841f49729be1c0f"
       ],
       "migrations": []
     }
