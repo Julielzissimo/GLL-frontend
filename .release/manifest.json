@@ -3776,7 +3776,8 @@
       "frontend_commits": [
         "c18f53ac459c8da1012d8514b4c068c017ca93e5",
         "16fd919a2f7bcadabf543fc72711e157cc47dbc4",
-        "db3046f516544b8bb457b13ab58de46f168a22c7"
+        "db3046f516544b8bb457b13ab58de46f168a22c7",
+        "e9558f97c6dc94cbe59412ef401e9ccd06f38f4c"
       ],
       "migrations": [
         "supabase/migrations/20261230120000_multi_organization_memberships.sql",
