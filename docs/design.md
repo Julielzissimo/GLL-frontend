@@ -127,7 +127,7 @@ A navegação principal usa fundo verde floresta (`--gll-forest`) e texto claro.
 
 A marca no login e no cabeçalho da sidebar usa a nova composição LiciGestão em `web/assets/gll-brand.svg`. A versão compacta usa `web/assets/gll-mark.svg`, ambas em branco/âmbar sobre verde floresta. No login mobile, a variante verde/âmbar de `web/assets/brand/licigestao-horizontal.svg` aparece sobre o formulário claro. Os antigos arquivos `gll-selo-integridade*.svg` ficam como legado e não são usados nessas superfícies.
 
-As áreas são agrupadas em **Área de trabalho** (Visão geral, Licitações e Orçamentos), **Documentos** (Propostas comerciais e Declarações) e **Administração** (Fornecedores, Usuários e Configurações). Usuários segue a regra atual de acesso de Administrador. Em homologação, Configurações mantém somente o submenu Dados da Empresa; a página Geral e os atalhos duplicados foram removidos.
+As áreas são agrupadas em **Área de trabalho** (Visão geral, Licitações e Orçamentos), **Documentos** (Propostas comerciais e Declarações) e **Administração** (Usuários e Configurações). Usuários segue a regra atual de acesso de Administrador. Em homologação, Configurações mantém somente o submenu Dados da Empresa; a página Geral e os atalhos duplicados foram removidos.
 
 A aba mantém o título **LiciGestão** e usa o novo monograma L + G em `web/assets/favicon.svg`, com adaptação ao tema claro/escuro do navegador, e PNG/ICO como alternativas. As variantes da marca utilizam exclusivamente a paleta existente de `tokens.css`; sua presença não ativa um tema dark na aplicação.
 
@@ -138,7 +138,6 @@ A aba mantém o título **LiciGestão** e usa o novo monograma L + G em `web/ass
 | Orçamentos | Clipboard List | `clipboardList` |
 | Propostas comerciais | File Text | `fileText` |
 | Declarações | File Check 2 | `fileCheck2` |
-| Fornecedores | Package | `package` |
 | Usuários | Users | `lucideUsers` |
 | Configurações | Settings 2 | `settings2` |
 | Abrir menu | Menu | `menu` |

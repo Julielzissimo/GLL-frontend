@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-30-issue-794-homolog",
+  "release_id": "2026-12-30-issue-796-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3750,6 +3750,14 @@
       "backend_commits": [],
       "frontend_commits": [
         "c767859d1a3cd504329bbab8d2f406b9be377ed3"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-796",
+      "backend_commits": [],
+      "frontend_commits": [
+        "f99d23abff19a0252801bbf8ed6557cee65cb908"
       ],
       "migrations": []
     }
