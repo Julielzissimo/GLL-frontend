@@ -66,7 +66,6 @@ const DEFAULT_GLL_CONFIG = {
   sessionMaxLifetimeHours: 8,
   suppliersEnabled: true,
   commercialProposalsEnabled: true,
-  designSystemEnabled: true,
   radarDetailsFallbackEnabled: false,
   radarDocumentsFallbackEnabled: false,
   organizationDocumentsEnabled: false,
@@ -143,7 +142,6 @@ const PAGE_ROUTE_NAMES = {
   users: "usuarios",
   userProfile: "perfil",
   companyData: "configuracoes/dados-da-empresa",
-  designSystem: "configuracoes/design-system",
 };
 const ROUTE_PAGE_NAMES = Object.fromEntries(Object.entries(PAGE_ROUTE_NAMES).map(([page, route]) => [route, page]));
 
@@ -298,7 +296,6 @@ const refs = {
   navUsersButton: $("navUsersButton"),
   navSettingsButton: $("navSettingsButton"),
   settingsNavigationItems: $("settingsNavigationItems"),
-  navDesignSystemButton: $("navDesignSystemButton"),
   menuToggleButton: $("menuToggleButton"),
   closeMobileSidebarButton: $("closeMobileSidebarButton"),
   mobileNavigationScrim: $("mobileNavigationScrim"),
@@ -390,8 +387,6 @@ const refs = {
   cancelUserAccessButton: $("cancelUserAccessButton"),
   companyDataPage: $("companyDataPage"),
   organizationDocumentsPage: $("organizationDocumentsPage"),
-  designSystemPage: $("designSystemPage"),
-  designSystemCatalog: $("designSystemCatalog"),
   suppliersPage: $("suppliersPage"),
   declarationsPage: $("declarationsPage"),
   commercialProposalsPage: $("commercialProposalsPage"),
@@ -3500,7 +3495,6 @@ function bindEvents() {
     button.addEventListener("click", () => setPage(button.dataset.navigationPage));
   });
   refs.navSettingsButton.addEventListener("click", toggleSettingsNavigation);
-  $("backToHomeFromDesignSystemButton").addEventListener("click", () => setPage("home"));
   $("backToHomeFromCompanyDataButton").addEventListener("click", () => setPage("home"));
   document.querySelectorAll("[data-open-new]").forEach((button) => {
     button.addEventListener("click", () => clearBidForm({ openEditor: true }));
@@ -4995,14 +4989,13 @@ function isCurrentUserAdmin() {
 }
 
 function resolveAuthorizedPage(page) {
+  if (page === "designSystem") return "home";
   if (page === "organizationDocuments" && GLL_CONFIG.organizationDocumentsEnabled !== true) return "home";
   if (page === "suppliers" && GLL_CONFIG.suppliersEnabled === false) return "home";
   if (page === "commercialProposals" && GLL_CONFIG.commercialProposalsEnabled === false) return "home";
-  if (page === "designSystem" && GLL_CONFIG.designSystemEnabled === false) return "home";
   if (page === "cashflow" && !isCurrentUserAdmin()) return "home";
   if (page === "users" && !isCurrentUserAdmin()) return "home";
   if (page === "userProfile" && refs.userCreateForm.dataset.mode === "create" && !isCurrentUserAdmin()) return "home";
-  if (page === "designSystem" && !isCurrentUserAdmin()) return "home";
   return page;
 }
 
@@ -5020,7 +5013,6 @@ function breadcrumbItems(page) {
     declarationHistory: "Histórico",
     companyData: "Dados da Empresa",
     organizationDocuments: "Kit de Documentos",
-    designSystem: "Design System",
   };
 
   if (["items", "documents", "billing", "failures"].includes(page)) {
@@ -5079,7 +5071,6 @@ function breadcrumbItems(page) {
     suppliers: "Fornecedores",
     cashflow: "Fluxo de Caixa",
     users: "Usuários",
-    designSystem: "Design System",
     organizationDocuments: "Kit de Documentos",
   };
   if (compact || page === "home") return [{ label: topLevelLabels[page] || topLevelLabels.home }];
@@ -5150,14 +5141,9 @@ function creatorTagMarkup(record) {
 
 function updateAccessInterface() {
   const showUserManagement = isCurrentUserAdmin();
-  const showDesignSystemAccess = showUserManagement && GLL_CONFIG.designSystemEnabled !== false;
   refs.navUsersButton.classList.toggle("hidden", !showUserManagement);
   refs.navUsersButton.disabled = !showUserManagement;
   refs.navUsersButton.setAttribute("aria-hidden", String(!showUserManagement));
-  refs.navDesignSystemButton.classList.toggle("hidden", !showDesignSystemAccess);
-  refs.navDesignSystemButton.disabled = !showDesignSystemAccess;
-  refs.navDesignSystemButton.setAttribute("aria-hidden", String(!showDesignSystemAccess));
-  refs.navDesignSystemButton.setAttribute("aria-disabled", String(!showDesignSystemAccess));
   updateWorkspaceSummary();
 }
 
@@ -5920,7 +5906,6 @@ function setPage(page, options = {}) {
   const showUserProfile = page === "userProfile";
   const showCompanyData = page === "companyData";
   const showOrganizationDocuments = page === "organizationDocuments";
-  const showDesignSystem = page === "designSystem";
   const showSuppliers = page === "suppliers";
   const showDeclarations = declarationPages.includes(page);
   const showCommercialProposals = page === "commercialProposals";
@@ -5934,14 +5919,13 @@ function setPage(page, options = {}) {
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
-  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
+  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.cashflowPage.classList.toggle("hidden", !showCashflow);
   refs.radarSearchPage.classList.toggle("hidden", !showRadarSearch);
   refs.usersPage.classList.toggle("hidden", !showUsers);
   refs.userProfilePage.classList.toggle("hidden", !showUserProfile);
   refs.companyDataPage.classList.toggle("hidden", !showCompanyData);
   refs.organizationDocumentsPage.classList.toggle("hidden", !showOrganizationDocuments);
-  refs.designSystemPage.classList.toggle("hidden", !showDesignSystem);
   refs.quotationsPage.classList.toggle("hidden", !showQuotations);
   refs.homePage.classList.toggle("hidden", !showHome);
   refs.bidCatalogPage.classList.toggle("hidden", !showCatalog);
@@ -5954,7 +5938,7 @@ function setPage(page, options = {}) {
   refs.bidHistoryPanel.classList.toggle("hidden", page !== "history");
   refs.billingPanel.classList.toggle("hidden", page !== "billing");
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
-  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
+  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.itemsTabButton.classList.toggle("active", page === "items");
   refs.documentsTabButton.classList.toggle("active", page === "documents");
   refs.bidHistoryTabButton.classList.toggle("active", page === "history");
@@ -5967,8 +5951,8 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData || showDesignSystem ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
-  const activeNavigationPage = ["companyData", "designSystem"].includes(page) ? page : primaryPage;
+  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
+  const activeNavigationPage = page === "companyData" ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.navigationPage === activeNavigationPage);
@@ -5991,7 +5975,6 @@ function setPage(page, options = {}) {
   if (showCompanyData) void companyDataFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showOrganizationDocuments) void organizationDocumentsFeature.showPage();
   if (showRadarSearch) void radarSearchFeature.showPage().catch((error) => showToast(error.message, "error"));
-  if (showDesignSystem) window.GLLDesignSystem?.mountCatalog(refs.designSystemCatalog);
   writeNavigationRoute(page, options.history || "push");
   if (page === "history") void loadBidHistoryPage(bidHistoryState.page);
   if (liveChannel || chatBroadcastChannel) scheduleLiveRefresh();

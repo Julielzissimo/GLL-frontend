@@ -227,47 +227,5 @@
     element.innerHTML = iconMarkup(element.dataset.gllIcon);
   });
 
-  function tokenValue(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  }
-
-  function foundationsMarkup() {
-    const colors = TOKENS.colors.map(([name, variable, usage]) => `<article class="ds-color-card"><span data-color="${name}" aria-hidden="true"></span><strong>${name}</strong><code>${variable}</code><small>${escapeHtml(tokenValue(variable))}</small><p>${escapeHtml(usage)}</p></article>`).join("");
-    const spacing = TOKENS.spacing.map((name) => `<div class="ds-scale-row"><code>--gll-space-${name}</code><span data-space="${name}" aria-hidden="true"></span><small>${escapeHtml(tokenValue(`--gll-space-${name}`))}</small></div>`).join("");
-    const radius = TOKENS.radius.map((name) => `<div class="ds-radius-sample" data-radius="${name}"><code>${name}</code></div>`).join("");
-    const shadows = TOKENS.shadows.map((name) => `<div class="ds-shadow-sample" data-shadow="${name}"><code>shadow-${name}</code></div>`).join("");
-    const icons = Object.entries(ICONS).map(([name, markup]) => `<div class="ds-icon-sample">${markup}<code>${name}</code></div>`).join("");
-    return `
-      <section class="ds-doc-section" id="ds-colors"><div class="ds-section-heading"><h2>Cores</h2><p>Paleta semântica do GLL, igual à referência validada no protótipo.</p></div><div class="ds-color-grid">${colors}</div></section>
-      <section class="ds-doc-section" id="ds-typography"><div class="ds-section-heading"><h2>Tipografia</h2><p>IBM Plex Sans, IBM Plex Serif e IBM Plex Mono. Texto principal de 16 px.</p></div><div class="ds-type-stack"><h1>Heading 1 · IBM Plex Serif</h1><h2>Heading 2 · IBM Plex Serif</h2><h3>Heading 3 · IBM Plex Serif</h3><p>Body · 16 px / line-height 1.5 — textos de interface e conteúdo.</p><label>Label · 13 px / semibold</label><small>Caption · 12 px — metadados e ajuda contextual.</small><code>Monospace · IBM Plex Mono</code></div></section>
-      <section class="ds-doc-section" id="ds-spacing"><div class="ds-section-heading"><h2>Espaçamento</h2><p>Escala base de 4 px para composições previsíveis.</p></div><div class="ds-scale-list">${spacing}</div></section>
-      <section class="ds-doc-section" id="ds-radius"><div class="ds-section-heading"><h2>Radius</h2></div><div class="ds-sample-grid">${radius}</div></section>
-      <section class="ds-doc-section" id="ds-shadows"><div class="ds-section-heading"><h2>Sombras</h2></div><div class="ds-sample-grid">${shadows}</div></section>
-      <section class="ds-doc-section" id="ds-icons"><div class="ds-section-heading"><h2>Ícones</h2><p>Coleção SVG central com tamanho e traço consistentes. Ícones decorativos usam <code>aria-hidden</code>.</p></div><div class="ds-icon-grid">${icons}</div></section>`;
-  }
-
-  function componentsMarkup() {
-    return `
-      <section class="ds-doc-section" id="ds-buttons"><div class="ds-section-heading"><h2>Button e IconButton</h2></div><div class="ds-preview-row">${button({ label: "Primário" })}${button({ label: "Secundário", variant: "secondary" })}${button({ label: "Ghost", variant: "ghost" })}${button({ label: "Excluir", variant: "danger" })}${button({ label: "Desabilitado", disabled: true })}${button({ loading: true })}${button({ label: "Nova licitação", icon: "add" })}${iconButton({ label: "Configurações", icon: "settings" })}${iconButton({ label: "Fechar modal", icon: "close", variant: "danger" })}</div></section>
-      <section class="ds-doc-section" id="ds-fields"><div class="ds-section-heading"><h2>Campos de formulário</h2></div><div class="ds-form-showcase">${formField({ id: "ds-name", label: "Órgão comprador", placeholder: "Pesquisar órgão…", helper: "Informe o nome oficial." })}${formField({ id: "ds-error", label: "Número do edital", value: "14/2026", error: "Já existe um edital com este número." })}${select({ id: "ds-select", label: "Status", options: ["Em Cadastro", "Aguard. Disputa", "Aprovada", "Descartada"] })}${textarea({ id: "ds-textarea", label: "Observações", helper: "Até 500 caracteres." })}</div><div class="ds-preview-row">${checkbox({ id: "ds-check", label: "Item ganho", checked: true })}${radio({ id: "ds-radio-1", label: "Pregão eletrônico", checked: true })}${radio({ id: "ds-radio-2", label: "Concorrência" })}${switchControl({ id: "ds-switch", label: "Notificações", checked: true })}</div></section>
-      <section class="ds-doc-section" id="ds-status"><div class="ds-section-heading"><h2>Status do edital, Tag e Alert</h2><p>As oito situações usam um mapa central e mantêm o rótulo junto à cor.</p></div><div class="ds-preview-row">${["Em Analise", "Aguard. Disputa", "Aprovada", "Em Fornecimento", "Descartada", "Faturado", "Disputada", "Desclassificado"].map((status) => statusBadge({ status, label: ({ "Em Analise": "Em Cadastro", "Aguard. Disputa": "Aguard. Disputa" }[status] || status) })).join("")}${tag({ label: "papelaria" })}</div><div class="ds-stack">${alert({ title: "Informação", message: "Os dados foram atualizados.", tone: "info" })}${alert({ title: "Atenção", message: "Revise os campos pendentes.", tone: "warning" })}${alert({ title: "Erro", message: "Não foi possível salvar.", tone: "danger" })}</div></section>
-      <section class="ds-doc-section" id="ds-toasts"><div class="ds-section-heading"><h2>Toast</h2><p>Mensagens curtas com tom semântico e leitura acessível.</p></div><div class="ds-toast-stack">${toast({ message: "Edital salvo.", tone: "success" })}${toast({ message: "Link removido. Salve o edital para confirmar.", tone: "warning" })}${toast({ message: "Não foi possível concluir a operação. Tente novamente.", tone: "danger" })}</div><details class="ds-copy-catalog"><summary>Catálogo de mensagens atuais</summary>${TOAST_CATALOG.map(({ tone, messages }) => `<div class="ds-copy-group"><strong>${escapeHtml(tone)}</strong><ul>${messages.map((message) => `<li>${escapeHtml(message)}</li>`).join("")}</ul></div>`).join("")}</details></section>
-      <section class="ds-doc-section" id="ds-containers"><div class="ds-section-heading"><h2>Card, EmptyState, Loading e Skeleton</h2></div><div class="ds-sample-grid">${card({ title: "Próximas sessões", body: "Licitações ordenadas pela data da sessão.", action: "Ver todas" })}${emptyState({})}</div><div class="ds-preview-row">${loading({})}${skeleton()}</div></section>`;
-  }
-
-  function patternsMarkup() {
-    return `
-      <section class="ds-doc-section" id="ds-page-header"><div class="ds-section-heading"><h2>Page Header</h2></div><div class="ds-pattern-frame">${pageHeader({})}</div></section>
-      <section class="ds-doc-section" id="ds-tabs"><div class="ds-section-heading"><h2>Tabs</h2></div>${tabs()}</section>
-      <section class="ds-doc-section" id="ds-table"><div class="ds-section-heading"><h2>Tabela e status</h2></div>${table()}</section>
-      <section class="ds-doc-section" id="ds-modal"><div class="ds-section-heading"><h2>Diálogos</h2><p>Escala de tamanhos e inventário dos diálogos nativos atuais.</p></div><div class="ds-dialog-examples">${dialogPreview({ title: "Excluir edital?", description: "O edital deixará de aparecer no sistema, mas seus dados permanecerão preservados.", size: "sm", actions: ["Cancelar", "Excluir Edital"], destructive: true })}${dialogPreview({ title: "Novo fornecedor", description: "Formulário com nome, site, contato e tags de produtos.", size: "md", actions: ["Cancelar", "Salvar fornecedor"] })}${dialogPreview({ title: "Conferir documento", description: "Pré-visualização do PDF antes de gerar.", size: "xl", actions: ["Voltar à edição", "Gerar PDF"] })}</div><details class="ds-copy-catalog"><summary>Inventário dos ${DIALOG_CATALOG.length} diálogos</summary><div class="ds-dialog-catalog">${DIALOG_CATALOG.map((item) => `<article><span>${escapeHtml(item.area)}</span><strong>${escapeHtml(item.title)}</strong><code>${escapeHtml(item.id)}</code><p>${escapeHtml(item.description)}</p><small>Ações: ${escapeHtml(item.actions.join(" · ") || "Sem ação; estado ocupado")}</small></article>`).join("")}</div></details></section>`;
-  }
-
-  function mountCatalog(container) {
-    if (!container || container.dataset.mounted === "true") return;
-    container.innerHTML = `<div class="ds-catalog-layout"><nav class="ds-catalog-nav" aria-label="Seções do Design System"><strong>Foundations</strong><a href="#ds-colors">Cores</a><a href="#ds-typography">Tipografia</a><a href="#ds-spacing">Espaçamento</a><a href="#ds-radius">Radius</a><a href="#ds-shadows">Sombras</a><a href="#ds-icons">Ícones</a><strong>Components</strong><a href="#ds-buttons">Botões</a><a href="#ds-fields">Formulários</a><a href="#ds-status">Status</a><a href="#ds-toasts">Toast</a><a href="#ds-containers">Containers</a><strong>Patterns</strong><a href="#ds-page-header">Page Header</a><a href="#ds-tabs">Tabs</a><a href="#ds-table">Tabelas</a><a href="#ds-modal">Diálogos</a></nav><div class="ds-catalog-content">${foundationsMarkup()}${componentsMarkup()}${patternsMarkup()}</div></div>`;
-    container.dataset.mounted = "true";
-  }
-
-  global.GLLDesignSystem = Object.freeze({ ICONS, TOKENS, COMPONENTS, STATUS_TONES, TOAST_CATALOG, DIALOG_CATALOG, statusTone, iconMarkup, mountCatalog, foundationsMarkup, componentsMarkup, patternsMarkup });
+  global.GLLDesignSystem = Object.freeze({ ICONS, TOKENS, COMPONENTS, STATUS_TONES, TOAST_CATALOG, DIALOG_CATALOG, statusTone, iconMarkup });
 })(window);

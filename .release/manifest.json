@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-30-licigestao-identidade-homolog",
+  "release_id": "2026-12-30-issue-792-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3734,6 +3734,14 @@
       ],
       "frontend_commits": [
         "478b0444b4c50bf5ca488fbc56a61d89fe4db907"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-792",
+      "backend_commits": [],
+      "frontend_commits": [
+        "aa9a9c905d762ff5779fcf85b4d03d12c5655a70"
       ],
       "migrations": []
     }
