@@ -1727,6 +1727,22 @@ input[readonly] {
   height: var(--space-md);
 }
 
+.download-button-progress:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gll-space-2);
+}
+
+.primary-action .download-button-progress .ds-spinner {
+  border-color: currentColor;
+  border-right-color: transparent;
+}
+
+.history-row [data-download-content]:not([hidden]) {
+  display: grid;
+  gap: var(--space-xs);
+}
+
 .attachment-panel-pending {
   border-style: dashed;
   border-color: var(--gll-success);
