@@ -97,3 +97,32 @@ test("abas mantêm organização e papel independentes", async ({ context }) => 
   await expect(invited.locator("#workspaceName")).toHaveText("Organização A");
   await expect(second.locator("#workspaceName")).toHaveText("Organização B");
 });
+
+test("escolha inicial sem preferência permanece válida após a espera da pessoa", async ({ context }) => {
+  await context.route("**/env.js", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: 'window.GLL_CONFIG={environment:"local",storageSuffix:"test",supabaseUrl:"https://test.supabase.co",supabaseAnonKey:"test",appName:"LiciGestão",sessionIdleTimeoutMinutes:30,sessionMaxLifetimeHours:8};',
+  }));
+  const sdk = await readFile(new URL("./fixtures/mock-multiorg-sdk.js", import.meta.url), "utf8");
+  await context.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({
+    contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: sdk,
+  }));
+  await context.route("**/mock-api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.split("/").pop();
+    const id = req.headers()["x-organization-id"];
+    const org = organizations.find((item) => item.organization_id === id);
+    let data = [];
+    if (path === "list_my_organizations") data = { organizations, last_organization_id: null };
+    if (path === "select_my_organization") data = organizations.find((item) => item.organization_id === req.postDataJSON().p_organization_id);
+    if (path === "get_my_organization_profile") data = org && { auth_user_id: "user-1", email: "test@example.test", name: "Teste", role: org.role, organization_id: id, organization: { id, name: org.name }, auth_access_status: "active" };
+    if (path === "complete-first-access" || path === "password-reset-status") data = { firstAccessRequired: false, mustChangePassword: false };
+    await route.fulfill({ json: { data, error: null } });
+  });
+  const page = await context.newPage();
+  await page.goto(origin + "/index.html");
+  await expect(page.getByRole("heading", { name: "Escolha uma organização" })).toBeVisible();
+  await page.waitForTimeout(22_000);
+  await page.getByRole("button", { name: /Organização B/ }).click();
+  await expect(page.locator("#workspaceName")).toHaveText("Organização B");
+});
