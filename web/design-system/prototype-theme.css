@@ -102,10 +102,6 @@ textarea[aria-invalid="true"]:focus {
   color: var(--gll-on-forest);
 }
 
-.login-brand .brand-mark {
-  color: var(--gll-brand-mark);
-}
-
 .login-panel {
   border-color: var(--gll-line);
   border-radius: var(--gll-radius-lg);
@@ -615,7 +611,7 @@ dialog::backdrop,
 .ds-toast-error > svg { color: var(--gll-danger); }
 .ds-toast-info > svg { color: var(--gll-info); }
 
-@media (max-width: 780px) {
+@media (max-width: 620px) {
   .mobile-nav-close {
     display: grid;
   }

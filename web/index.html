@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com; img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com; frame-src 'self' blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests" />
     <title>LiciGestão</title>
-    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=20261007" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png?v=20261007" />
-    <link rel="shortcut icon" href="./assets/favicon.ico?v=20261007" />
+    <link rel="shortcut icon" href="./assets/favicon.ico?v=20261230" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png?v=20261230" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=20261230" sizes="any" />
     <link rel="stylesheet" href="./design-system/tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./finance.css" />
@@ -25,7 +25,7 @@
 
     <main id="loginView" class="login-view hidden">
       <section class="login-brand" aria-label="Apresentação do sistema">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1 id="loginTitle">Gerenciador de Licitações Locais</h1>
         <p>Cadastre, acompanhe e prepare suas propostas comerciais em um só lugar.</p>
         <ul class="login-features" aria-label="Principais recursos">
@@ -36,6 +36,7 @@
       </section>
 
       <form id="loginForm" class="login-panel login-form">
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2>Bem-vindo</h2>
         <p id="environmentLabel">Entre com suas credenciais para continuar.</p>
         <label>
@@ -66,11 +67,12 @@
 
     <main id="signupConfirmationView" class="login-view hidden">
       <section class="login-brand" aria-label="Confirmação de e-mail da LiciGestão">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Confirme seu e-mail</h1>
         <p>Confirme o endereço para liberar o acesso à sua organização.</p>
       </section>
       <section class="login-panel login-form invitation-accept-panel" aria-labelledby="signupConfirmationTitle">
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2 id="signupConfirmationTitle">Verifique sua caixa de entrada</h2>
         <p>Se o cadastro ainda precisar de confirmação, enviaremos uma mensagem para <strong id="signupConfirmationEmail"></strong>. Abra o link recebido para ativar sua conta Administradora.</p>
         <p id="signupConfirmationMessage" class="form-error" role="status" aria-live="polite"></p>
@@ -81,12 +83,13 @@
     </main>
 
     <main id="organizationSignupView" class="login-view hidden">
-      <section class="login-brand" aria-label="Criação de conta no GLL">
-        <span class="brand-mark">GLL</span>
+      <section class="login-brand" aria-label="Criação de conta no LiciGestão">
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Comece a usar o GLL</h1>
         <p>Crie sua conta e organize o acesso da sua empresa.</p>
       </section>
       <form id="organizationSignupForm" class="login-panel login-form" novalidate>
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2>Criar conta</h2>
         <p>Sua empresa será cadastrada e esta conta receberá o perfil Administrador.</p>
         <label for="organizationSignupName">Nome da organização
@@ -141,12 +144,13 @@
     </dialog>
 
     <main id="invitationAcceptView" class="login-view hidden">
-      <section class="login-brand" aria-label="Aceitação do convite GLL">
-        <span class="brand-mark">GLL</span>
+      <section class="login-brand" aria-label="Aceitação do convite LiciGestão">
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Aceite seu convite</h1>
         <p>Confirme o convite para configurar seu acesso ao sistema.</p>
       </section>
       <section class="login-panel login-form invitation-accept-panel" aria-labelledby="invitationAcceptTitle">
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2 id="invitationAcceptTitle">Continuar com segurança</h2>
         <p>O link só será validado quando você acionar este botão. Depois, você poderá configurar seu perfil e sua senha.</p>
         <p id="invitationAcceptError" class="form-error" role="alert" aria-live="assertive"></p>
@@ -157,11 +161,12 @@
 
     <main id="passwordResetView" class="login-view hidden">
       <section class="login-brand" aria-label="Primeiro acesso ao sistema">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Proteja seu acesso</h1>
         <p>Esta é a primeira entrada com uma senha provisória. Defina uma senha pessoal para continuar.</p>
       </section>
       <form id="passwordResetForm" class="login-panel login-form">
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2>Redefina sua senha</h2>
         <p>A senha provisória não permite acessar os dados do sistema.</p>
         <label>Login<input id="passwordResetEmail" type="email" readonly /></label>
@@ -193,11 +198,12 @@
 
     <main id="firstAccessView" class="login-view hidden">
       <section class="login-brand" aria-label="Configuração do primeiro acesso">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Configure seu acesso ao GLL</h1>
         <p>Preencha seus dados e crie sua senha para acessar o sistema.</p>
       </section>
       <form id="firstAccessForm" class="login-panel login-form" novalidate>
+        <img class="login-panel-logo" src="./assets/brand/licigestao-horizontal.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h2>Finalize sua configuração</h2>
         <p id="firstAccessDescription">Etapa 1 de 3. O convite foi validado. Seu e-mail e seu tipo de usuário vêm do convite e não podem ser alterados.</p>
         <div id="firstAccessFields" class="first-access-fields">
@@ -239,8 +245,8 @@
       <aside id="appSidebar" class="app-sidebar" aria-label="Navegação principal">
         <div class="app-brand-row">
           <button id="homeIconButton" class="app-logo" type="button" aria-label="Ir para a visão geral">
-            <img class="app-logo-image app-logo-image--full" src="./assets/gll-brand.svg" alt="" aria-hidden="true" />
-            <img class="app-logo-image app-logo-image--mark" src="./assets/gll-mark.svg" alt="" aria-hidden="true" />
+            <img class="app-logo-image app-logo-image--full" src="./assets/gll-brand.svg?v=20261230" alt="" aria-hidden="true" />
+            <img class="app-logo-image app-logo-image--mark" src="./assets/gll-mark.svg?v=20261230" alt="" aria-hidden="true" />
           </button>
           <button id="closeMobileSidebarButton" class="mobile-nav-close" type="button" aria-label="Fechar menu"><span aria-hidden="true" data-gll-icon="close"></span></button>
         </div>

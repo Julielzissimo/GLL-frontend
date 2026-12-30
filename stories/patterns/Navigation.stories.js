@@ -12,7 +12,7 @@ const navigation = (active = "bids") => `
   <div class="navigation-story-shell" style="width: min(300px, 100%); height: 680px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md);">
     <aside class="app-sidebar" aria-label="Navegação principal" style="position: relative; width: 100%; height: 100%; min-height: 0; box-sizing: border-box;">
       <div class="app-brand-row">
-        <div class="app-logo" role="img" aria-label="GLL">
+        <div class="app-logo" role="img" aria-label="LiciGestão">
           <img class="app-logo-image app-logo-image--full" src="${gllBrand}" alt="" aria-hidden="true" />
           <img class="app-logo-image app-logo-image--mark" src="${gllMark}" alt="" aria-hidden="true" />
         </div>
