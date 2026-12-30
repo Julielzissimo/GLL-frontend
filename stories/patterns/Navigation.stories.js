@@ -37,7 +37,6 @@ const navigation = (active = "bids") => `
         </div>
         <div class="nav-section">
           <span class="nav-section-label">ADMINISTRAÇÃO</span>
-          <button class="nav-link ${active === "suppliers" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("package")}</span><span class="nav-link-label">Fornecedores</span></button>
           <button class="nav-link ${active === "users" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("lucideUsers")}</span><span class="nav-link-label">Usuários</span></button>
           <button class="nav-link" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">${icon("settings2")}</span><span class="nav-link-label">Configurações</span><span class="nav-group-chevron" aria-hidden="true">${icon("chevronDown")}</span></button>
           <div class="nav-submenu is-expanded"><div class="nav-submenu-inner">

@@ -65,7 +65,6 @@ const DEFAULT_GLL_CONFIG = {
   authRedirectUrl: "",
   sessionIdleTimeoutMinutes: 30,
   sessionMaxLifetimeHours: 8,
-  suppliersEnabled: true,
   commercialProposalsEnabled: true,
   radarDetailsFallbackEnabled: false,
   radarDocumentsFallbackEnabled: false,
@@ -134,7 +133,6 @@ const PAGE_ROUTE_NAMES = {
   failures: "falhas",
   quotations: "orcamentos",
   commercialProposals: "propostas-comerciais",
-  suppliers: "fornecedores",
   declarations: "declaracoes",
   organizationDocuments: "kit-de-documentos",
   declarationLibrary: "declaracoes/biblioteca",
@@ -186,9 +184,6 @@ const appState = {
   supplierLinksDraft: [],
   quotationSupplierLinksDraft: [],
   quotationTechnicalSpecificationsDraft: [],
-  supplierProductSpecificationsDraft: [],
-  currentSupplierId: null,
-  currentSupplierProductId: null,
   sidebarCollapsed: false,
   appNavigationCollapsed: false,
   settingsNavigationExpanded: false,
@@ -202,8 +197,6 @@ const appState = {
   quotationItems: [],
   users: [],
   userInvitations: [],
-  suppliers: [],
-  supplierProducts: [],
   dismissedNotificationIds: [],
   organizationDocumentNotifications: [],
   organizationDocumentPendencies: [],
@@ -291,7 +284,6 @@ const refs = {
   navBidsButton: $("navBidsButton"),
   navQuotationsButton: $("navQuotationsButton"),
   navCommercialProposalsButton: $("navCommercialProposalsButton"),
-  navSuppliersButton: $("navSuppliersButton"),
   navDeclarationsButton: $("navDeclarationsButton"),
   navOrganizationDocumentsButton: $("navOrganizationDocumentsButton"),
   navUsersButton: $("navUsersButton"),
@@ -388,40 +380,9 @@ const refs = {
   cancelUserAccessButton: $("cancelUserAccessButton"),
   companyDataPage: $("companyDataPage"),
   organizationDocumentsPage: $("organizationDocumentsPage"),
-  suppliersPage: $("suppliersPage"),
   declarationsPage: $("declarationsPage"),
   commercialProposalsPage: $("commercialProposalsPage"),
   cashflowPage: $("cashflowPage"),
-  suppliersList: $("suppliersList"),
-  supplierTagFilter: $("supplierTagFilter"),
-  supplierSort: $("supplierSort"),
-  supplierDetailContent: $("supplierDetailContent"),
-  supplierEmptyDetail: $("supplierEmptyDetail"),
-  supplierDetailAvatar: $("supplierDetailAvatar"),
-  supplierDetailName: $("supplierDetailName"),
-  supplierDetailSubtitle: $("supplierDetailSubtitle"),
-  supplierContactLinks: $("supplierContactLinks"),
-  supplierDetailTags: $("supplierDetailTags"),
-  supplierProductTotal: $("supplierProductTotal"),
-  supplierProductSearch: $("supplierProductSearch"),
-  supplierProductTagFilter: $("supplierProductTagFilter"),
-  supplierProductsTableBody: $("supplierProductsTableBody"),
-  supplierProductsStatus: $("supplierProductsStatus"),
-  supplierModal: $("supplierModal"),
-  supplierProductModal: $("supplierProductModal"),
-  supplierProductForm: $("supplierProductForm"),
-  supplierProductModalTitle: $("supplierProductModalTitle"),
-  supplierProductName: $("supplierProductName"),
-  supplierProductSku: $("supplierProductSku"),
-  supplierProductModel: $("supplierProductModel"),
-  supplierProductManufacturer: $("supplierProductManufacturer"),
-  supplierProductTags: $("supplierProductTags"),
-  supplierProductAveragePrice: $("supplierProductAveragePrice"),
-  supplierProductTechnicalText: $("supplierProductTechnicalText"),
-  supplierProductSpecificationsSection: $("supplierProductSpecificationsSection"),
-  supplierProductSpecificationsList: $("supplierProductSpecificationsList"),
-  supplierProductFormError: $("supplierProductFormError"),
-  deleteSupplierProductButton: $("deleteSupplierProductButton"),
   logoutButton: $("logoutButton"),
   logoutConfirmModal: $("logoutConfirmModal"),
   filterForm: $("filterForm"),
@@ -1292,50 +1253,6 @@ class IndexedDbStore {
     await this.tx("failure_history", "readwrite", (failures) => failures.delete(Number(failureId)));
   }
 
-  async saveSupplier(record, id) {
-    const existing = id ? (await this.getAll("suppliers")).find((supplier) => Number(supplier.id) === Number(id)) : null;
-    const data = {
-      ...existing,
-      ...record,
-      organization_id: existing?.organization_id || appState.currentOrganizationId,
-      created_at: existing?.created_at || timestampNow(),
-      updated_at: timestampNow(),
-    };
-    if (id) data.id = Number(id);
-    let savedId;
-    await this.tx("suppliers", "readwrite", (suppliers) => {
-      const request = suppliers.put(data);
-      request.onsuccess = () => { savedId = request.result; };
-    });
-    return Number(savedId);
-  }
-
-  async saveSupplierProduct(supplierId, productData, productId) {
-    const existing = productId
-      ? (await this.getAll("supplier_products")).find((product) => Number(product.id) === Number(productId))
-      : null;
-    const record = normalizeSupplierProductRecord({
-      ...existing,
-      ...productData,
-      id: productId || undefined,
-      supplier_id: Number(supplierId),
-      organization_id: existing?.organization_id || appState.currentOrganizationId,
-      created_at: existing?.created_at || timestampNow(),
-      updated_at: timestampNow(),
-    });
-    let savedId;
-    await this.tx("supplier_products", "readwrite", (products) => {
-      if (!record.id) delete record.id;
-      const request = products.put(record);
-      request.onsuccess = () => { savedId = request.result; };
-    });
-    return Number(savedId);
-  }
-
-  async deleteSupplierProduct(productId) {
-    await this.tx("supplier_products", "readwrite", (products) => products.delete(Number(productId)));
-  }
-
   async saveQuotation(quotationData, quotationId) {
     const existing = quotationId
       ? (await this.getAll("quotations")).find((quotation) => Number(quotation.id) === Number(quotationId))
@@ -2199,39 +2116,6 @@ class SupabaseStore {
     if (isMissingFailureHistoryTableError(error)) {
       throw new Error("A tabela Histórico de Falhas ainda não foi criada no Supabase deste ambiente. Execute supabase/schema.sql antes de salvar falhas.");
     }
-    assertSupabase(error);
-  }
-
-  async saveSupplier(record, id) {
-    const client = await this.open();
-    const data = { ...record, updated_at: new Date().toISOString() };
-    const query = id ? client.from("suppliers").update(data).eq("id", Number(id)) : client.from("suppliers").insert(data);
-    const { data: saved, error } = await query.select("id").single();
-    assertSupabase(error);
-    return Number(saved.id);
-  }
-
-  async saveSupplierProduct(supplierId, productData, productId) {
-    const client = await this.open();
-    const record = normalizeSupplierProductRecord({
-      ...productData,
-      id: productId || undefined,
-      supplier_id: Number(supplierId),
-      organization_id: appState.currentOrganizationId,
-      updated_at: timestampNow(),
-    });
-    const { id, ...payload } = record;
-    const operation = id
-      ? client.from("supplier_products").update(payload).eq("id", Number(id)).select("id").single()
-      : client.from("supplier_products").insert(payload).select("id").single();
-    const { data, error } = await operation;
-    assertSupabase(error);
-    return Number(data.id);
-  }
-
-  async deleteSupplierProduct(productId) {
-    const client = await this.open();
-    const { error } = await client.from("supplier_products").delete().eq("id", Number(productId));
     assertSupabase(error);
   }
 
@@ -3207,11 +3091,6 @@ function applyEnvironmentConfig() {
   refs.loginHint.classList.toggle("hidden", hasSupabaseConfig());
   refs.userCreateOpenButton.classList.toggle("hidden", !hasSupabaseConfig());
   refs.showOrganizationSignupButton.classList.toggle("hidden", !hasSupabaseConfig());
-  const suppliersEnabled = GLL_CONFIG.suppliersEnabled !== false;
-  refs.navSuppliersButton.disabled = !suppliersEnabled;
-  refs.navSuppliersButton.classList.toggle("nav-link-disabled", !suppliersEnabled);
-  refs.navSuppliersButton.setAttribute("aria-disabled", String(!suppliersEnabled));
-  refs.navSuppliersButton.title = suppliersEnabled ? "" : "Fornecedores temporariamente indisponível";
   const commercialProposalsEnabled = GLL_CONFIG.commercialProposalsEnabled !== false;
   refs.navCommercialProposalsButton.disabled = !commercialProposalsEnabled;
   refs.navCommercialProposalsButton.classList.toggle("nav-link-disabled", !commercialProposalsEnabled);
@@ -3368,36 +3247,6 @@ function bindEvents() {
     clearTimeout(toastTimer);
     hideToast();
   });
-  $("supplierForm").addEventListener("submit", withBlockingLoading(saveSupplier, "Salvando fornecedor…"));
-  $("newSupplierButton").addEventListener("click", () => openSupplierModal());
-  $("editSupplierButton").addEventListener("click", () => openSupplierModal(currentSupplier()));
-  $("cancelSupplierButton").addEventListener("click", closeSupplierModal);
-  $("closeSupplierModalButton").addEventListener("click", closeSupplierModal);
-  refs.supplierModal.addEventListener("cancel", (event) => { event.preventDefault(); closeSupplierModal(); });
-  $("supplierSearch").addEventListener("input", renderSuppliers);
-  refs.supplierTagFilter.addEventListener("change", renderSuppliers);
-  refs.supplierSort.addEventListener("change", renderSuppliers);
-  refs.suppliersList.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-supplier-id]");
-    if (!button) return;
-    appState.currentSupplierId = Number(button.dataset.supplierId);
-    refs.supplierProductSearch.value = "";
-    refs.supplierProductTagFilter.value = "";
-    renderSuppliers();
-  });
-  $("newSupplierProductButton").addEventListener("click", () => openSupplierProductModal());
-  $("closeSupplierProductModalButton").addEventListener("click", closeSupplierProductModal);
-  $("clearSupplierProductButton").addEventListener("click", () => clearSupplierProductForm({ focus: true }));
-  refs.supplierProductModal.addEventListener("cancel", (event) => { event.preventDefault(); closeSupplierProductModal(); });
-  refs.supplierProductForm.addEventListener("submit", withBlockingLoading(saveSupplierProduct, "Salvando produto do fornecedor…"));
-  refs.supplierProductSearch.addEventListener("input", renderSupplierProducts);
-  refs.supplierProductTagFilter.addEventListener("change", renderSupplierProducts);
-  refs.supplierProductsTableBody.addEventListener("click", handleSupplierProductTableClick);
-  $("addSupplierProductSpecificationButton").addEventListener("click", addSupplierProductSpecification);
-  refs.supplierProductSpecificationsList.addEventListener("input", updateSupplierProductSpecificationDraft);
-  refs.supplierProductSpecificationsList.addEventListener("click", handleSupplierProductSpecificationAction);
-  refs.deleteSupplierProductButton.addEventListener("click", deleteCurrentSupplierProduct);
-  bindAutoGrowTextareas(refs.supplierProductForm);
   document.getElementById("blockingLoadingModal").addEventListener("cancel", (event) => event.preventDefault());
   refs.loginForm.addEventListener("submit", handleLogin);
   refs.resendSignupFromLoginButton.addEventListener("click", withBlockingLoading(handleResendSignupFromLogin, "Enviando confirmação…"));
@@ -4995,7 +4844,7 @@ function isCurrentUserAdmin() {
 function resolveAuthorizedPage(page) {
   if (page === "designSystem") return "home";
   if (page === "organizationDocuments" && GLL_CONFIG.organizationDocumentsEnabled !== true) return "home";
-  if (page === "suppliers" && GLL_CONFIG.suppliersEnabled === false) return "home";
+  if (page === "suppliers") return "home";
   if (page === "commercialProposals" && GLL_CONFIG.commercialProposalsEnabled === false) return "home";
   if (page === "cashflow" && !isCurrentUserAdmin()) return "home";
   if (page === "users" && !isCurrentUserAdmin()) return "home";
@@ -5072,7 +4921,6 @@ function breadcrumbItems(page) {
     radarSearch: "Radar de Licitações",
     quotations: "Orçamentos",
     commercialProposals: "Propostas comerciais",
-    suppliers: "Fornecedores",
     cashflow: "Fluxo de Caixa",
     users: "Usuários",
     organizationDocuments: "Kit de Documentos",
@@ -5184,11 +5032,10 @@ if (typeof ResizeObserver === "function") {
   workspaceNameResizeObserver.observe(refs.workspaceName);
 }
 
-const DATA_KEYS = ["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations", "suppliers", "supplierProducts"];
+const DATA_KEYS = ["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations"];
 const LIVE_RESOURCE_TABLES = new Set([
   "bids", "items", "documents", "failure_history", "bid_status_history", "bid_activity",
-  "quotations", "quotation_items", "app_users", "app_user_invitations", "suppliers",
-  "supplier_products", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
+  "quotations", "quotation_items", "app_users", "app_user_invitations", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
   "bid_item_deliveries", "bid_item_invoices",
 ]);
 const BID_DETAIL_PAGES = new Set(["items", "documents", "billing", "failures", "edit"]);
@@ -5258,8 +5105,6 @@ function selectedDataSignature(data) {
     data.failureHistory.find((row) => Number(row.id) === Number(appState.currentFailureId)),
     data.quotations.find((row) => Number(row.id) === Number(appState.currentQuotationId)),
     data.quotationItems.find((row) => Number(row.id) === Number(appState.currentQuotationItemId)),
-    data.suppliers.find((row) => Number(row.id) === Number(appState.currentSupplierId)),
-    data.supplierProducts.find((row) => Number(row.id) === Number(appState.currentSupplierProductId)),
   ]);
 }
 
@@ -5277,8 +5122,6 @@ function visibleRealtimeResources() {
       .forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "quotations") {
     ["quotations", "quotation_items"].forEach((resource) => resources.add(resource));
-  } else if (appState.activePage === "suppliers") {
-    ["suppliers", "supplier_products"].forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "users") {
     ["app_users", "app_user_invitations"].forEach((resource) => resources.add(resource));
   }
@@ -5368,10 +5211,6 @@ function normalizeLiveRows(resource, rows) {
         .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
     case "quotation_items":
       return rows.map(normalizeQuotationItemRecord).sort((a, b) => Number(a.item_number || 0) - Number(b.item_number || 0));
-    case "suppliers":
-      return rows.map(normalizeSupplierRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    case "supplier_products":
-      return rows.map(normalizeSupplierProductRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     default:
       return rows;
   }
@@ -5459,12 +5298,6 @@ async function fetchLiveResource(resource) {
         .sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b), "pt-BR"));
       return [result("userInvitations", invitations), result("users", visibleUsers)];
     }
-    case "suppliers":
-      if (page === "suppliers") return result("suppliers", normalizeLiveRows(resource, await liveRows("suppliers")));
-      return null;
-    case "supplier_products":
-      if (page === "suppliers") return result("supplierProducts", normalizeLiveRows(resource, await liveRows("supplier_products")));
-      return null;
     case "user_notification_states":
       return { notificationIds: normalizeNotificationDismissalIds(await store.getDismissedNotificationIds(appState.currentUserAuthId)) };
     case "bid_item_fulfillments":
@@ -5484,7 +5317,6 @@ function renderLiveUpdates(resources) {
     renderDetails();
     renderQuotations();
   }
-  if ((keys.has("suppliers") || keys.has("supplierProducts")) && appState.activePage === "suppliers") renderSuppliers();
   if (appState.activePage === "billing" && ["bids", "items", "quotations", "quotationItems"].some((key) => keys.has(key))) {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
   }
@@ -5702,7 +5534,7 @@ async function reloadData({ background = false, initialAccessVerified = false } 
   const rows = await Promise.all([
     store.getAll("bids"), store.getAll("items"), store.getAll("documents"),
     store.getAll("failure_history"), store.getAll("quotations"), store.getAll("quotation_items"),
-    store.getUsers(), store.getAll("suppliers"), store.getAll("supplier_products"), store.getAll("bid_status_history"), store.getBidActivity(),
+    store.getUsers(), store.getAll("bid_status_history"), store.getBidActivity(),
     store.getDismissedNotificationIds(appState.currentUserAuthId),
     store instanceof SupabaseStore && isCurrentUserAdmin()
       ? store.getUserInvitations().catch(() => {
@@ -5731,11 +5563,11 @@ async function reloadData({ background = false, initialAccessVerified = false } 
     .map(normalizeFailureRecord)
     .filter((failure) => visibleBidIds.has(failure.bid_id))
     .sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
-  next.statusHistory = (rows[9] || [])
+  next.statusHistory = (rows[7] || [])
     .map(normalizeStatusHistoryRecord)
     .filter((entry) => visibleBidIds.has(entry.bid_id))
     .sort((a, b) => String(b.changed_at).localeCompare(String(a.changed_at)));
-  next.bidActivity = (rows[10] || []).filter((entry) => visibleBidIds.has(entry.bid_id));
+  next.bidActivity = (rows[8] || []).filter((entry) => visibleBidIds.has(entry.bid_id));
   next.quotations = rows[4]
     .map(normalizeQuotationRecord)
     .filter((quotation) => !quotation.deleted_at)
@@ -5743,16 +5575,14 @@ async function reloadData({ background = false, initialAccessVerified = false } 
   next.quotationItems = rows[5]
     .map(normalizeQuotationItemRecord)
     .sort((a, b) => Number(a.item_number || 0) - Number(b.item_number || 0));
-  next.suppliers = rows[7].map(normalizeSupplierRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  next.supplierProducts = (rows[8] || []).map(normalizeSupplierProductRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  next.userInvitations = rows[12] || [];
+  next.userInvitations = rows[10] || [];
   const unfinishedInvitationEmails = new Set(next.userInvitations
     .filter((invitation) => invitation.status !== "completed")
     .map((invitation) => normalizeEmail(invitation.email)));
   next.users = rows[6]
     .filter((user) => !unfinishedInvitationEmails.has(normalizeEmail(user.email)))
     .sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b), "pt-BR"));
-  next.dismissedNotificationIds = normalizeNotificationDismissalIds(rows[11]);
+  next.dismissedNotificationIds = normalizeNotificationDismissalIds(rows[9]);
   if (
     store.requiresAuthenticationBeforeData
     && !initialAccessVerified
@@ -5787,7 +5617,6 @@ async function reloadData({ background = false, initialAccessVerified = false } 
   renderBids();
   renderDetails();
   renderQuotations();
-  renderSuppliers();
   renderUsers();
   if (appState.activePage === "billing") {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
@@ -5910,12 +5739,10 @@ function setPage(page, options = {}) {
   const showUserProfile = page === "userProfile";
   const showCompanyData = page === "companyData";
   const showOrganizationDocuments = page === "organizationDocuments";
-  const showSuppliers = page === "suppliers";
   const showDeclarations = declarationPages.includes(page);
   const showCommercialProposals = page === "commercialProposals";
   const showCashflow = page === "cashflow";
   const showRadarSearch = page === "radarSearch";
-  $("suppliersPage").classList.toggle("hidden", !showSuppliers);
   refs.declarationsPage.classList.toggle("hidden", !showDeclarations);
   refs.commercialProposalsPage.classList.toggle("hidden", !showCommercialProposals);
   const showQuotations = page === "quotations";
@@ -5923,7 +5750,7 @@ function setPage(page, options = {}) {
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
-  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
+  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.cashflowPage.classList.toggle("hidden", !showCashflow);
   refs.radarSearchPage.classList.toggle("hidden", !showRadarSearch);
   refs.usersPage.classList.toggle("hidden", !showUsers);
@@ -5942,7 +5769,7 @@ function setPage(page, options = {}) {
   refs.bidHistoryPanel.classList.toggle("hidden", page !== "history");
   refs.billingPanel.classList.toggle("hidden", page !== "billing");
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
-  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
+  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.itemsTabButton.classList.toggle("active", page === "items");
   refs.documentsTabButton.classList.toggle("active", page === "documents");
   refs.bidHistoryTabButton.classList.toggle("active", page === "history");
@@ -5955,7 +5782,7 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
+  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
   const activeNavigationPage = page === "companyData" ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
@@ -5973,7 +5800,6 @@ function setPage(page, options = {}) {
   if (!showCashflow) cashflowFeature.hide();
   if (page === "billing") void billingFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showCashflow) void cashflowFeature.showPage().catch((error) => showToast(error.message, "error"));
-  if (showSuppliers) renderSuppliers();
   if (showDeclarations) void declarationsFeature.showPage(page).catch((error) => showToast(error.message, "error"));
   if (showCommercialProposals) void commercialProposalsFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showCompanyData) void companyDataFeature.showPage().catch((error) => showToast(error.message, "error"));
@@ -7957,314 +7783,6 @@ function currentQuotation() {
 }
 
 
-function supplierSearchText(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-}
-
-function parseSupplierTags(value) {
-  const seen = new Set();
-  return String(value).split(/[,;\n]/).map((tag) => tag.trim()).filter((tag) => {
-    const key = supplierSearchText(tag);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function clearSupplierForm() {
-  $("supplierForm").reset();
-  $("supplierId").value = "";
-  $("supplierFormTitle").textContent = "Novo fornecedor";
-  $("supplierMessage").textContent = "";
-}
-
-function openSupplierModal(record = null) {
-  clearSupplierForm();
-  if (record) {
-    $("supplierId").value = record.id;
-    $("supplierName").value = record.name;
-    $("supplierWebsite").value = record.website;
-    $("supplierContact").value = record.contact;
-    $("supplierTags").value = record.tags.join(", ");
-    $("supplierFormTitle").textContent = "Editar fornecedor";
-  }
-  if (!refs.supplierModal.open) refs.supplierModal.showModal();
-  requestAnimationFrame(() => $("supplierName").focus());
-}
-
-function closeSupplierModal() {
-  if (refs.supplierModal.open) refs.supplierModal.close();
-  clearSupplierForm();
-}
-
-async function saveSupplier(event) {
-  event.preventDefault();
-  $("supplierMessage").textContent = "";
-  const record = {
-    name: $("supplierName").value.trim(),
-    website: $("supplierWebsite").value.trim(),
-    contact: $("supplierContact").value.trim(),
-    tags: parseSupplierTags($("supplierTags").value),
-  };
-  try {
-    if (!record.name) throw new Error("Informe o nome do fornecedor.");
-    if (record.website && !/^https?:\/\//i.test(record.website)) throw new Error("Informe um site iniciado por https:// ou http://.");
-    const savedId = await store.saveSupplier(record, $("supplierId").value);
-    appState.currentSupplierId = savedId;
-    await reloadData();
-    closeSupplierModal();
-    showToast("Fornecedor salvo com sucesso.");
-  } catch (error) {
-    $("supplierMessage").textContent = error.message || "Não foi possível salvar o fornecedor. Tente novamente.";
-  }
-}
-
-function currentSupplier() {
-  return appState.suppliers.find((supplier) => Number(supplier.id) === Number(appState.currentSupplierId)) || null;
-}
-
-function currentSupplierProducts() {
-  if (!appState.currentSupplierId) return [];
-  return appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(appState.currentSupplierId));
-}
-
-function supplierInitials(name) {
-  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  return (parts.length === 1 ? parts[0].slice(0, 2) : `${parts[0][0]}${parts.at(-1)[0]}`).toLocaleUpperCase("pt-BR");
-}
-
-function supplierTagsMarkup(tags, maximum = Infinity) {
-  const visible = tags.slice(0, maximum);
-  const hidden = tags.length - visible.length;
-  return visible.map((tag) => `<span class="supplier-tag">${escapeHtml(tag)}</span>`).join("")
-    + (hidden > 0 ? `<span class="supplier-tag">+${hidden}</span>` : "");
-}
-
-function populateSupplierTagFilters() {
-  const selectedSupplierTag = refs.supplierTagFilter.value;
-  const allTags = [...new Set([
-    ...appState.suppliers.flatMap((supplier) => supplier.tags),
-    ...appState.supplierProducts.flatMap((product) => product.tags),
-  ])].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  refs.supplierTagFilter.innerHTML = `<option value="">Todas as tags</option>${allTags.map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("")}`;
-  if (allTags.includes(selectedSupplierTag)) refs.supplierTagFilter.value = selectedSupplierTag;
-}
-
-function renderSupplierContact(supplier) {
-  const parts = String(supplier.contact || "").split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
-  const website = /^https?:\/\//i.test(supplier.website)
-    ? `<a href="${escapeHtml(supplier.website)}" target="_blank" rel="noopener noreferrer">◎ ${escapeHtml(supplier.website)}</a>`
-    : "";
-  const contacts = parts.map((part) => {
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part)) return `<a href="mailto:${escapeHtml(part)}">✉ ${escapeHtml(part)}</a>`;
-    if (/^[+()\d\s-]{8,}$/.test(part)) return `<a href="tel:${escapeHtml(part.replace(/[^+\d]/g, ""))}">⌕ ${escapeHtml(part)}</a>`;
-    return `<span>● ${escapeHtml(part)}</span>`;
-  }).join("");
-  refs.supplierContactLinks.innerHTML = website + contacts || `<span>Contato não informado</span>`;
-}
-
-function renderSuppliers() {
-  populateSupplierTagFilters();
-  const terms = supplierSearchText($("supplierSearch").value).trim().split(/\s+/).filter(Boolean);
-  const selectedTag = supplierSearchText(refs.supplierTagFilter.value);
-  const productCounts = new Map(appState.suppliers.map((supplier) => [Number(supplier.id), appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(supplier.id)).length]));
-  const rows = appState.suppliers.filter((supplier) => {
-    const products = appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(supplier.id));
-    const searchable = supplierSearchText([
-      supplier.name,
-      supplier.website,
-      supplier.contact,
-      ...supplier.tags,
-      ...products.flatMap((product) => [product.name, product.sku, product.model, product.manufacturer, ...product.tags]),
-    ].join(" "));
-    const tags = [...supplier.tags, ...products.flatMap((product) => product.tags)].map(supplierSearchText);
-    return terms.every((term) => searchable.includes(term)) && (!selectedTag || tags.includes(selectedTag));
-  });
-  const sortMode = refs.supplierSort.value;
-  rows.sort((a, b) => sortMode === "products-desc"
-    ? productCounts.get(Number(b.id)) - productCounts.get(Number(a.id)) || a.name.localeCompare(b.name, "pt-BR")
-    : sortMode === "products-asc"
-      ? productCounts.get(Number(a.id)) - productCounts.get(Number(b.id)) || a.name.localeCompare(b.name, "pt-BR")
-      : a.name.localeCompare(b.name, "pt-BR"));
-  $("supplierCount").textContent = `${rows.length} ${rows.length === 1 ? "fornecedor" : "fornecedores"}`;
-  refs.suppliersList.innerHTML = rows.length
-    ? rows.map((supplier) => `<button class="supplier-list-card ${Number(supplier.id) === Number(appState.currentSupplierId) ? "active" : ""}" type="button" data-supplier-id="${supplier.id}">
-        <span class="supplier-avatar" aria-hidden="true">${escapeHtml(supplierInitials(supplier.name))}</span>
-        <span class="supplier-card-copy"><strong>${escapeHtml(supplier.name)}</strong><small>${productCounts.get(Number(supplier.id))} ${productCounts.get(Number(supplier.id)) === 1 ? "produto" : "produtos"}</small><span class="supplier-tags">${supplierTagsMarkup(supplier.tags, 3)}</span></span>
-        <span class="supplier-card-chevron" aria-hidden="true">›</span>
-      </button>`).join("")
-    : `<div class="empty-state compact-empty">${appState.suppliers.length ? "Nenhum fornecedor encontrado." : "Nenhum fornecedor cadastrado."}</div>`;
-  if (!currentSupplier() && rows.length) appState.currentSupplierId = Number(rows[0].id);
-  renderSupplierDetail();
-}
-
-function renderSupplierDetail() {
-  const supplier = currentSupplier();
-  refs.supplierEmptyDetail.classList.toggle("hidden", Boolean(supplier));
-  refs.supplierDetailContent.classList.toggle("hidden", !supplier);
-  if (!supplier) return;
-  refs.supplierDetailAvatar.textContent = supplierInitials(supplier.name);
-  refs.supplierDetailName.textContent = supplier.name;
-  refs.supplierDetailSubtitle.textContent = supplier.tags[0] ? `Fornecedor de ${supplier.tags[0].toLocaleLowerCase("pt-BR")}` : "Fornecedor cadastrado";
-  refs.supplierDetailTags.innerHTML = supplierTagsMarkup(supplier.tags, 10) || `<span class="supplier-tag">Sem tags</span>`;
-  renderSupplierContact(supplier);
-  renderSupplierProducts();
-}
-
-function populateSupplierProductTagFilter(products) {
-  const selected = refs.supplierProductTagFilter.value;
-  const tags = [...new Set(products.flatMap((product) => product.tags))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  refs.supplierProductTagFilter.innerHTML = `<option value="">Todas as tags</option>${tags.map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("")}`;
-  if (tags.includes(selected)) refs.supplierProductTagFilter.value = selected;
-}
-
-function renderSupplierProducts() {
-  const products = currentSupplierProducts();
-  populateSupplierProductTagFilter(products);
-  const terms = supplierSearchText(refs.supplierProductSearch.value).trim().split(/\s+/).filter(Boolean);
-  const selectedTag = supplierSearchText(refs.supplierProductTagFilter.value);
-  const visible = products.filter((product) => {
-    const searchable = supplierSearchText([product.name, product.sku, product.model, product.manufacturer, product.technical_text, ...product.tags].join(" "));
-    return terms.every((term) => searchable.includes(term)) && (!selectedTag || product.tags.map(supplierSearchText).includes(selectedTag));
-  });
-  refs.supplierProductTotal.textContent = String(products.length);
-  refs.supplierProductsStatus.textContent = `Mostrando ${visible.length} de ${products.length} ${products.length === 1 ? "produto" : "produtos"}`;
-  refs.supplierProductsTableBody.innerHTML = visible.length
-    ? visible.map((product) => `<tr class="supplier-product-row" data-supplier-product-id="${product.id}" tabindex="0">
-        <td><span class="supplier-product-name"><strong>${escapeHtml(product.name)}</strong><small>${product.sku ? `SKU: ${escapeHtml(product.sku)}` : "SKU não informado"}</small></span></td>
-        <td><div class="supplier-product-tags">${supplierTagsMarkup(product.tags, 3)}</div></td>
-        <td><strong>${money(product.average_price)}</strong></td>
-        <td><div class="supplier-product-actions"><button class="supplier-product-icon-action" type="button" data-edit-supplier-product="${product.id}" aria-label="Editar ${escapeHtml(product.name)}">✎</button><button class="supplier-product-icon-action danger" type="button" data-delete-supplier-product="${product.id}" aria-label="Excluir ${escapeHtml(product.name)}">♲</button></div></td>
-      </tr>`).join("")
-    : `<tr><td colspan="4"><div class="empty-state compact-empty">${products.length ? "Nenhum produto encontrado." : "Nenhum produto cadastrado para este fornecedor."}</div></td></tr>`;
-}
-
-function handleSupplierProductTableClick(event) {
-  const deleteButton = event.target.closest("[data-delete-supplier-product]");
-  if (deleteButton) {
-    event.stopPropagation();
-    void deleteSupplierProduct(Number(deleteButton.dataset.deleteSupplierProduct));
-    return;
-  }
-  const target = event.target.closest("[data-edit-supplier-product], [data-supplier-product-id]");
-  if (!target) return;
-  const id = Number(target.dataset.editSupplierProduct || target.dataset.supplierProductId);
-  const product = appState.supplierProducts.find((row) => Number(row.id) === id);
-  if (product) openSupplierProductModal(product);
-}
-
-function openSupplierProductModal(product = null) {
-  if (!currentSupplier()) return;
-  clearSupplierProductForm();
-  if (product) {
-    appState.currentSupplierProductId = product.id;
-    $("supplierProductId").value = product.id;
-    refs.supplierProductName.value = product.name;
-    refs.supplierProductSku.value = product.sku;
-    refs.supplierProductModel.value = product.model;
-    refs.supplierProductManufacturer.value = product.manufacturer;
-    refs.supplierProductTags.value = product.tags.join(", ");
-    refs.supplierProductAveragePrice.value = product.average_price ? money(product.average_price) : "";
-    refs.supplierProductTechnicalText.value = product.technical_text;
-    appState.supplierProductSpecificationsDraft = product.technical_specifications.map((item) => ({ ...item }));
-    refs.supplierProductModalTitle.textContent = "Editar produto";
-    refs.deleteSupplierProductButton.classList.remove("hidden");
-    renderSupplierProductSpecifications();
-  }
-  if (!refs.supplierProductModal.open) refs.supplierProductModal.showModal();
-  resizeTextarea(refs.supplierProductTechnicalText);
-  requestAnimationFrame(() => refs.supplierProductName.focus());
-}
-
-function closeSupplierProductModal() {
-  if (refs.supplierProductModal.open) refs.supplierProductModal.close();
-  clearSupplierProductForm();
-}
-
-function clearSupplierProductForm(options = {}) {
-  refs.supplierProductForm.reset();
-  appState.currentSupplierProductId = null;
-  appState.supplierProductSpecificationsDraft = [];
-  $("supplierProductId").value = "";
-  refs.supplierProductModalTitle.textContent = "Cadastrar produto";
-  refs.supplierProductFormError.textContent = "";
-  refs.deleteSupplierProductButton.classList.add("hidden");
-  renderSupplierProductSpecifications();
-  resizeTextarea(refs.supplierProductTechnicalText);
-  if (options.focus && refs.supplierProductModal.open) refs.supplierProductName.focus();
-}
-
-async function saveSupplierProduct(event) {
-  event.preventDefault();
-  refs.supplierProductFormError.textContent = "";
-  try {
-    const supplier = currentSupplier();
-    if (!supplier) throw new Error("Selecione um fornecedor.");
-    const name = refs.supplierProductName.value.trim();
-    if (!name) throw new Error("Informe o nome do produto.");
-    const averagePrice = parseDecimal(refs.supplierProductAveragePrice.value, "Preço médio", false);
-    await store.saveSupplierProduct(supplier.id, {
-      name,
-      sku: refs.supplierProductSku.value.trim(),
-      model: refs.supplierProductModel.value.trim(),
-      manufacturer: refs.supplierProductManufacturer.value.trim(),
-      technical_text: refs.supplierProductTechnicalText.value.trim(),
-      technical_specifications: normalizeTechnicalSpecifications(appState.supplierProductSpecificationsDraft),
-      tags: parseSupplierTags(refs.supplierProductTags.value),
-      average_price: averagePrice,
-    }, appState.currentSupplierProductId);
-    await reloadData();
-    closeSupplierProductModal();
-    showToast("Produto do fornecedor salvo.");
-  } catch (error) {
-    refs.supplierProductFormError.textContent = error.message || "Não foi possível salvar o produto.";
-  }
-}
-
-async function deleteSupplierProduct(productId) {
-  const product = appState.supplierProducts.find((row) => Number(row.id) === Number(productId));
-  if (!product || !confirm(`Excluir o produto ${product.name}?`)) return;
-  await store.deleteSupplierProduct(product.id);
-  if (Number(appState.currentSupplierProductId) === Number(product.id)) closeSupplierProductModal();
-  await reloadData();
-  showToast("Produto excluído.");
-}
-
-async function deleteCurrentSupplierProduct() {
-  if (appState.currentSupplierProductId) await deleteSupplierProduct(appState.currentSupplierProductId);
-}
-
-function addSupplierProductSpecification() {
-  appState.supplierProductSpecificationsDraft.push({ name: "", required: "", offered: "" });
-  refs.supplierProductSpecificationsSection.open = true;
-  renderSupplierProductSpecifications();
-  refs.supplierProductSpecificationsList.querySelector(`[data-supplier-specification-index="${appState.supplierProductSpecificationsDraft.length - 1}"][data-supplier-specification-field="name"]`)?.focus();
-}
-
-function updateSupplierProductSpecificationDraft(event) {
-  const input = event.target.closest("[data-supplier-specification-index][data-supplier-specification-field]");
-  if (!input) return;
-  const specification = appState.supplierProductSpecificationsDraft[Number(input.dataset.supplierSpecificationIndex)];
-  if (specification) specification[input.dataset.supplierSpecificationField] = input.value;
-}
-
-function handleSupplierProductSpecificationAction(event) {
-  const button = event.target.closest("[data-delete-supplier-specification]");
-  if (!button) return;
-  appState.supplierProductSpecificationsDraft.splice(Number(button.dataset.deleteSupplierSpecification), 1);
-  renderSupplierProductSpecifications();
-}
-
-function renderSupplierProductSpecifications() {
-  refs.supplierProductSpecificationsList.innerHTML = appState.supplierProductSpecificationsDraft.length
-    ? appState.supplierProductSpecificationsDraft.map((specification, index) => `<div class="quotation-specification-card">
-        <div class="quotation-specification-name-row"><label>Nome da especificação<input value="${escapeHtml(specification.name)}" data-supplier-specification-index="${index}" data-supplier-specification-field="name" placeholder="Ex.: Memória RAM" /></label><button class="quotation-delete-specification" type="button" data-delete-supplier-specification="${index}" aria-label="Excluir especificação ${index + 1}">🗑</button></div>
-        <div class="quotation-specification-values"><label>Requisito<input value="${escapeHtml(specification.required)}" data-supplier-specification-index="${index}" data-supplier-specification-field="required" placeholder="Ex.: Mínimo 12 GB" /></label><label>Produto ofertado<input value="${escapeHtml(specification.offered)}" data-supplier-specification-index="${index}" data-supplier-specification-field="offered" placeholder="Ex.: 16 GB" /></label></div>
-      </div>`).join("")
-    : `<p class="quotation-specifications-empty">Nenhuma especificação cadastrada.</p>`;
-}
-
 function currentQuotationItems() {
   if (!appState.currentQuotationId) return [];
   return appState.quotationItems.filter((item) => Number(item.quotation_id) === Number(appState.currentQuotationId));
@@ -9801,37 +9319,6 @@ function normalizeQuotationItemRecord(record) {
     total: record.total === undefined || record.total === null
       ? calculateLineTotal(finalBid, quantity)
       : roundMoney(record.total),
-  };
-}
-
-function normalizeSupplierRecord(record) {
-  return {
-    id: record.id ? Number(record.id) : undefined,
-    name: String(record.name || "").trim(),
-    website: String(record.website || "").trim(),
-    contact: String(record.contact || "").trim(),
-    tags: parseSupplierTags(Array.isArray(record.tags) ? record.tags.join(",") : record.tags),
-    organization_id: record.organization_id || null,
-    created_at: record.created_at || timestampNow(),
-    updated_at: record.updated_at || timestampNow(),
-  };
-}
-
-function normalizeSupplierProductRecord(record) {
-  return {
-    id: record.id ? Number(record.id) : undefined,
-    supplier_id: Number(record.supplier_id),
-    organization_id: record.organization_id || null,
-    name: String(record.name || "").trim(),
-    sku: String(record.sku || "").trim(),
-    model: String(record.model || "").trim(),
-    manufacturer: String(record.manufacturer || "").trim(),
-    technical_text: String(record.technical_text || "").trim(),
-    technical_specifications: normalizeTechnicalSpecifications(record.technical_specifications),
-    tags: parseSupplierTags(Array.isArray(record.tags) ? record.tags.join(",") : record.tags),
-    average_price: Number(record.average_price || 0),
-    created_at: record.created_at || timestampNow(),
-    updated_at: record.updated_at || timestampNow(),
   };
 }
 
