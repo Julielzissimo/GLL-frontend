@@ -126,3 +126,26 @@ test("escolha inicial sem preferência permanece válida após a espera da pesso
   await page.getByRole("button", { name: /Organização B/ }).click();
   await expect(page.locator("#workspaceName")).toHaveText("Organização B");
 });
+
+test("logout bloqueado na restauração termina em falha de acesso", async ({ context }) => {
+  await context.addInitScript(() => {
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = (handler, delay, ...args) => original(handler, delay === 20_000 ? 1500 : delay, ...args);
+  });
+  await context.route("**/env.js", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: 'window.GLL_CONFIG={environment:"local",storageSuffix:"test",supabaseUrl:"https://test.supabase.co",supabaseAnonKey:"test"};',
+  }));
+  const sdk = (await readFile(new URL("./fixtures/mock-multiorg-sdk.js", import.meta.url), "utf8"))
+    .replace('email: "test@example.test"', 'email: ""');
+  await context.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({
+    contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: sdk,
+  }));
+  let signoutRequested = false;
+  await context.route("**/mock-api/signout", () => { signoutRequested = true; });
+  const page = await context.newPage();
+  await page.goto(origin + "/index.html");
+  await expect.poll(() => signoutRequested).toBe(true);
+  await expect(page.locator("#authBootstrapView")).toHaveAttribute("data-auth-status", "error");
+  await expect(page.locator("#authBootstrapError")).toContainText("Não foi possível confirmar seu acesso");
+});

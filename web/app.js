@@ -4512,14 +4512,14 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
 
   const email = session.user?.email;
   if (!email || !session.user?.id) {
-    await expireSession("Não foi possível confirmar sua sessão. Entre novamente para continuar.");
+    await withAuthBootstrapTimeout(expireSession("Não foi possível confirmar sua sessão. Entre novamente para continuar."));
     return;
   }
 
   beginSessionPolicy(email);
   const expirationMessage = sessionPolicyExpiration();
   if (expirationMessage) {
-    await expireSession(expirationMessage);
+    await withAuthBootstrapTimeout(expireSession(expirationMessage));
     return;
   }
 
@@ -4533,7 +4533,7 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
       : Promise.resolve(null);
     const currentProfilePromise = store instanceof SupabaseStore
       ? store.resolveOrganizationUser(session.user)
-      : store.getUser(email);
+      : withAuthBootstrapTimeout(store.getUser(email));
     [invitationStatus, user] = await Promise.all([
       firstAccessPromise,
       currentProfilePromise,
@@ -4571,7 +4571,7 @@ async function restoreSessionInternal(attempt, sessionOverride = null) {
     || user.access_revoked_at
     || (user.auth_access_status && user.auth_access_status !== "active")
   ) {
-    await expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador.");
+    await withAuthBootstrapTimeout(expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador."));
     return;
   }
   await enterAuthenticatedView(user, session.user.created_at, session.user.id);
