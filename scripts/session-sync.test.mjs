@@ -699,6 +699,10 @@ test("navigation writes readable URLs without discarding unrelated parameters", 
   const removedSettingsRoute = app.readNavigationRoute();
   assert.equal(removedSettingsRoute.page, "home");
   assert.equal(removedSettingsRoute.isKnownPage, false);
+  app.location.search = "?page=dashboard";
+  const removedDashboardRoute = app.readNavigationRoute();
+  assert.equal(removedDashboardRoute.page, "home");
+  assert.equal(removedDashboardRoute.isKnownPage, false);
 });
 
 test("design system route is available to administrators and blocked for analysts", () => {
@@ -1334,24 +1338,6 @@ test("background refresh pauses in hidden tabs and during a save", async () => {
 test("returning to the billing page does not trigger a focus reconciliation", async () => {
   const app = client(); await app.restoreSession(); await app.flush();
   app.appState.activePage = "billing";
-  app.context.document.hidden = false;
-
-  vm.runInContext("handleLiveFocus()", app.context);
-  assert.equal(vm.runInContext("liveReconciliationPending", app.context), false);
-  vm.runInContext("handleLiveVisibility()", app.context);
-  assert.equal(vm.runInContext("liveReconciliationPending", app.context), false);
-
-  app.scheduleLiveRefresh({ resource: "bid_item_invoices" });
-  assert.deepEqual(Array.from(vm.runInContext("[...pendingLiveResources]", app.context)), ["bid_item_invoices"]);
-
-  app.appState.activePage = "items";
-  vm.runInContext("handleLiveFocus()", app.context);
-  assert.equal(vm.runInContext("liveReconciliationPending", app.context), true);
-});
-
-test("returning to the dashboard does not trigger a focus reconciliation", async () => {
-  const app = client(); await app.restoreSession(); await app.flush();
-  app.appState.activePage = "dashboard";
   app.context.document.hidden = false;
 
   vm.runInContext("handleLiveFocus()", app.context);

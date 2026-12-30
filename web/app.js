@@ -120,13 +120,9 @@ const createCashflowFeature = window.GLLFinance?.createCashflowFeature || (() =>
   hide: () => undefined,
   reset: () => undefined,
 }));
-const createDashboardFeature = window.GLLDashboard?.createDashboardFeature || (() => ({
-  showPage: () => undefined, refresh: () => undefined, hide: () => undefined, reset: () => undefined,
-}));
 
 const PAGE_ROUTE_NAMES = {
   home: "visao-geral",
-  dashboard: "dashboard",
   bids: "licitacoes",
   radarSearch: "radar-de-licitacoes",
   edit: "nova-licitacao",
@@ -324,7 +320,6 @@ const refs = {
   bidsPage: $("bidsPage"),
   radarSearchPage: $("radarSearchPage"),
   homePage: $("homePage"),
-  dashboardPage: $("dashboardPage"),
   bidCatalogPage: $("bidCatalogPage"),
   upcomingBidsList: $("upcomingBidsList"),
   pendingDocumentsList: $("pendingDocumentsList"),
@@ -2348,40 +2343,6 @@ class SupabaseStore {
 }
 
 const store = createStore();
-const dashboardFeature = createDashboardFeature({
-  root: $("dashboardRoot"),
-  getData: () => ({
-    bids: appState.bids.map((bid) => ({ ...bid, session_datetime: toDateInputValue(bid.session_datetime) })),
-    items: appState.items, quotationItems: appState.quotationItems,
-  }),
-  getTrackingData: async () => {
-    const visibleBidIds = new Set(appState.bids.map((bid) => String(bid.id)));
-    const [fulfillments, commitments, deliveries, invoices] = await Promise.all([
-      store.getAll("bid_item_fulfillments"),
-      store.getAll("bid_item_commitments"),
-      store.getAll("bid_item_deliveries"),
-      store.getAll("bid_item_invoices"),
-    ]);
-    const itemIdByFulfillment = new Map(fulfillments
-      .filter((row) => visibleBidIds.has(String(row.bid_id)))
-      .map((row) => [String(row.id), row.quotation_item_id]));
-    const linkItems = (rows) => rows
-      .filter((row) => visibleBidIds.has(String(row.bid_id)))
-      .map((row) => ({ ...row, quotation_item_id: itemIdByFulfillment.get(String(row.fulfillment_id)) }))
-      .filter((row) => row.quotation_item_id !== undefined && row.quotation_item_id !== null);
-    return {
-      fulfillments: fulfillments.filter((row) => visibleBidIds.has(String(row.bid_id))),
-      commitments: linkItems(commitments),
-      deliveries: linkItems(deliveries),
-      invoices: linkItems(invoices),
-    };
-  },
-  openBid: (bidId) => {
-    if (!bidId) { setPage("bids"); return; }
-    loadBid(bidId);
-    setPage("items");
-  },
-});
 const billingFeature = createBillingFeature({
   getBid: currentBid,
   getQuotation: () => appState.quotations.find((row) => Number(row.id) === Number(currentBid()?.quotation_id)) || null,
@@ -2703,11 +2664,11 @@ function handleSessionVisibility() {
 function handleLiveFocus() {
   void reconcileMessages();
   void verifyVisibleSession();
-  if (appState.activePage !== "billing" && appState.activePage !== "dashboard") scheduleLiveRefresh();
+  if (appState.activePage !== "billing") scheduleLiveRefresh();
 }
 
 function handleLiveVisibility() {
-  if (document.hidden || appState.activePage === "billing" || appState.activePage === "dashboard") return;
+  if (document.hidden || appState.activePage === "billing") return;
   scheduleLiveRefresh();
 }
 
@@ -4769,7 +4730,6 @@ function resetAuthenticatedView({ showLogin = true } = {}) {
   companyDataFeature.reset();
   organizationDocumentsFeature.reset();
   billingFeature.reset();
-  dashboardFeature.reset();
   radarSearchFeature.reset();
   refs.appView.classList.remove("mobile-nav-open");
   updateMainNavigationState();
@@ -5112,7 +5072,6 @@ function breadcrumbItems(page) {
   }
   const topLevelLabels = {
     home: "Visão geral",
-    dashboard: "Dashboard",
     bids: "Licitações",
     radarSearch: "Radar de Licitações",
     quotations: "Orçamentos",
@@ -5243,7 +5202,7 @@ const LIVE_RESOURCE_TABLES = new Set([
   "bid_item_deliveries", "bid_item_invoices",
 ]);
 const BID_DETAIL_PAGES = new Set(["items", "documents", "billing", "failures", "edit"]);
-const BID_LIST_PAGES = new Set(["home", "bids", "dashboard"]);
+const BID_LIST_PAGES = new Set(["home", "bids"]);
 let sessionEpoch = 0;
 let dataRequest = 0;
 let liveSubscriptionRequest = 0;
@@ -5326,10 +5285,6 @@ function visibleRealtimeResources() {
   } else if (BID_LIST_PAGES.has(appState.activePage)) {
     ["bids", "items", "documents", "quotations", "quotation_items"]
       .forEach((resource) => resources.add(resource));
-    if (appState.activePage === "dashboard") {
-      ["bid_item_fulfillments", "bid_item_commitments", "bid_item_deliveries", "bid_item_invoices"]
-        .forEach((resource) => resources.add(resource));
-    }
   } else if (appState.activePage === "quotations") {
     ["quotations", "quotation_items"].forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "suppliers") {
@@ -5526,7 +5481,6 @@ async function fetchLiveResource(resource) {
     case "bid_item_commitments":
     case "bid_item_deliveries":
     case "bid_item_invoices":
-      if (page === "dashboard") return { dashboardRefresh: true };
       return page === "billing" && appState.currentBidId ? { billingRefresh: true } : null;
     default:
       return null;
@@ -5544,7 +5498,6 @@ function renderLiveUpdates(resources) {
   if (appState.activePage === "billing" && ["bids", "items", "quotations", "quotationItems"].some((key) => keys.has(key))) {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
   }
-  if (appState.activePage === "dashboard" && ["bids", "items", "quotations", "quotationItems", "bid_item_invoices"].some((key) => keys.has(key))) dashboardFeature.refresh();
   if (keys.has("users") || keys.has("userInvitations")) {
     updateCurrentUserProfile();
     if (appState.activePage === "userProfile") updateUserProfileAccessActions();
@@ -5580,7 +5533,6 @@ async function refreshInBackground({ resources = null, reconcile = false } = {})
     const previousSelection = selectedDataSignature(appState);
     const changedKeys = new Set();
     let billingRefreshRequested = false;
-    let dashboardRefreshRequested = false;
     for (const update of updates) {
       if (update.profile) {
         const profile = update.profile;
@@ -5600,8 +5552,6 @@ async function refreshInBackground({ resources = null, reconcile = false } = {})
         appState.dismissedNotificationIds = update.notificationIds;
       } else if (update.billingRefresh) {
         billingRefreshRequested = true;
-      } else if (update.dashboardRefresh) {
-        dashboardRefreshRequested = true;
       } else {
         const previousRows = appState[update.key] || [];
         const nextRows = mergeLiveRows(previousRows, update.rows, update.scopeField, update.scopeValue);
@@ -5626,7 +5576,6 @@ async function refreshInBackground({ resources = null, reconcile = false } = {})
     if (billingRefreshRequested && epoch === sessionEpoch && appState.authenticated && appState.activePage === "billing") {
       await billingFeature.refresh();
     }
-    if (dashboardRefreshRequested && epoch === sessionEpoch && appState.authenticated && appState.activePage === "dashboard") dashboardFeature.refresh();
   } catch (error) {
     // A temporary connectivity failure keeps the current data and form drafts in place.
     console.warn("Não foi possível atualizar os dados em tempo real. A conexão tentará novamente.");
@@ -5853,7 +5802,6 @@ async function reloadData({ background = false, initialAccessVerified = false } 
   if (appState.activePage === "billing") {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
   }
-  if (appState.activePage === "dashboard") dashboardFeature.refresh();
   if (!background && changed && liveChannel) {
     void liveChannel.send({ type: "broadcast", event: "data-changed", payload: {} }).catch(() => {});
   }
@@ -5983,7 +5931,6 @@ function setPage(page, options = {}) {
   refs.commercialProposalsPage.classList.toggle("hidden", !showCommercialProposals);
   const showQuotations = page === "quotations";
   const showHome = page === "home";
-  const showDashboard = page === "dashboard";
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
@@ -5997,7 +5944,6 @@ function setPage(page, options = {}) {
   refs.designSystemPage.classList.toggle("hidden", !showDesignSystem);
   refs.quotationsPage.classList.toggle("hidden", !showQuotations);
   refs.homePage.classList.toggle("hidden", !showHome);
-  refs.dashboardPage.classList.toggle("hidden", !showDashboard);
   refs.bidCatalogPage.classList.toggle("hidden", !showCatalog);
   refs.bidForm.classList.toggle("hidden", !showEditor && !showDetail);
   refs.bidWorkspaceHeader.classList.toggle("hidden", !showEditor && !showDetail);
@@ -6021,7 +5967,7 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData || showDesignSystem ? "settings" : showQuotations ? "quotations" : showDashboard ? "dashboard" : showHome || showUserProfile ? "home" : "bids";
+  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData || showDesignSystem ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
   const activeNavigationPage = ["companyData", "designSystem"].includes(page) ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
@@ -6039,8 +5985,6 @@ function setPage(page, options = {}) {
   if (!showCashflow) cashflowFeature.hide();
   if (page === "billing") void billingFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showCashflow) void cashflowFeature.showPage().catch((error) => showToast(error.message, "error"));
-  if (page !== "dashboard") dashboardFeature.hide();
-  if (page === "dashboard") dashboardFeature.showPage();
   if (showSuppliers) renderSuppliers();
   if (showDeclarations) void declarationsFeature.showPage(page).catch((error) => showToast(error.message, "error"));
   if (showCommercialProposals) void commercialProposalsFeature.showPage().catch((error) => showToast(error.message, "error"));
