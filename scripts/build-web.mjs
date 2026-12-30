@@ -110,6 +110,7 @@ await writeFile(
 
 const assetVersion = createHash("sha256")
   .update(await readFile(resolve(sourceDir, "app.js")))
+  .update(await readFile(resolve(sourceDir, "download-button.js")))
   .update(await readFile(resolve(sourceDir, "file-storage.js")))
   .update(await readFile(resolve(sourceDir, "finance.js")))
   .update(await readFile(resolve(sourceDir, "finance-service.js")))
@@ -138,6 +139,11 @@ await writeFile(
   "utf8",
 );
 const outputIndexPath = resolve(outputDir, "index.html");
+for (const file of ["app.js", "commercial-proposals.js"]) {
+  const path = resolve(outputDir, file);
+  const source = await readFile(path, "utf8");
+  await writeFile(path, source.replaceAll('"./download-button.js"', `"./download-button.js?v=${assetVersion}"`), "utf8");
+}
 const outputDetailsPath = resolve(outputDir, "radar-details.js");
 const outputDetails = await readFile(outputDetailsPath, "utf8");
 await writeFile(
