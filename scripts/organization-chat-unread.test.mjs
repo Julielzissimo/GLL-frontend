@@ -65,6 +65,10 @@ function createChatHarness(createdAt = null) {
   runInNewContext(chatSource, context);
 
   const client = {
+    rpc(name) {
+      assert.equal(name, "list_organization_directory");
+      return Promise.resolve({ data: [], error: null });
+    },
     from(table) {
       const query = {
         select() { return query; },
@@ -145,6 +149,10 @@ function createRefreshRaceHarness() {
   runInNewContext(chatSource, context);
 
   const client = {
+    rpc(name) {
+      assert.equal(name, "list_organization_directory");
+      return Promise.resolve({ data: [], error: null });
+    },
     from(table) {
       let countQuery = false;
       const query = {

@@ -152,7 +152,9 @@ export function createCompanyDataFeature(options) {
     window.localStorage.setItem(localKey(), JSON.stringify(value));
   }
 
+  let contextGeneration = 0;
   async function load() {
+    const generation = contextGeneration;
     refs.loading.classList.remove("hidden");
     refs.form.classList.add("hidden");
     refs.status.textContent = "";
@@ -167,11 +169,13 @@ export function createCompanyDataFeature(options) {
           .order("display_order")
           .order("name"),
       ]);
+      if (generation !== contextGeneration) return;
       state = {
         organization: assertResult(organizationResult),
         representatives: assertResult(representativesResult) || [],
       };
       await loadAssetUrls();
+      if (generation !== contextGeneration) return;
     } else {
       state = readLocal() || { organization: defaultOrganization(), representatives: [] };
       assetUrls = {
@@ -235,6 +239,7 @@ export function createCompanyDataFeature(options) {
   }
 
   async function loadAssetUrls() {
+    const generation = contextGeneration;
     revokeAssetUrls();
     assetUrls = { logo: "", watermark: "" };
     const client = getClient();
@@ -242,6 +247,7 @@ export function createCompanyDataFeature(options) {
       const path = state.organization?.[pathKey];
       if (!path) continue;
       const result = await storageBucket(client, COMPANY_ASSET_BUCKET).download(path);
+      if (generation !== contextGeneration) return;
       if (!result.error && result.data) assetUrls[kind] = URL.createObjectURL(result.data);
     }
   }
@@ -374,6 +380,7 @@ export function createCompanyDataFeature(options) {
   }
 
   function reset() {
+    contextGeneration += 1;
     loaded = false;
     revokeAssetUrls();
     assetUrls = { logo: "", watermark: "" };
