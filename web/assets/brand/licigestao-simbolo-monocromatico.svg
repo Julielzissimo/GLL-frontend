@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="138" height="138" viewBox="0 0 138 138" role="img" aria-labelledby="title desc">
+  <title id="title">LiciGestão — símbolo isolado-monocromatico</title>
+  <desc id="desc">Reconstrução vetorial da imagem fornecida. Símbolo geométrico e lettering em curvas; sem fontes externas ou imagens incorporadas.</desc>
+  <g transform="translate(16 16)"><g id="simbolo" aria-label="Monograma L e G">
+      <path id="l-externo" fill="#183D35" d="M18 28 0 47V106H68L86 88H18Z"/>
+      <path id="l-interno" fill="#183D35" d="M46 0 28 18V78H78V60H46Z"/>
+      <path id="g-superior" fill="#183D35" d="M46 0H106V18H46Z"/>
+      <path id="g-retorno" fill="#183D35" d="M72 30H106V68L88 86V50H54Z"/>
+    </g></g>
+</svg>

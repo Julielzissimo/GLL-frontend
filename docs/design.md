@@ -119,13 +119,17 @@ Os tooltips customizados usam o token `--gll-tooltip-background` de `tokens.css`
 
 ## Navegação principal
 
+### Identidade LiciGestão
+
+A marca atual, seus arquivos canônicos, variantes para fundos claros e escuros, versões monocromáticas, regras de futuras cores e favicon estão registrados em [Marca LiciGestão](brand.md). O catálogo visual usa os mesmos SVGs em **Foundations → Marca LiciGestão** no Storybook local.
+
 A navegação principal usa fundo verde floresta (`--gll-forest`) e texto claro. O item ativo tem fundo verde claro (`--gll-selection-bg`) e texto verde floresta; o hover usa uma superfície branca translúcida. A seleção, os botões, os campos, os badges e os estados de feedback usam os mesmos tokens semânticos.
 
 A marca no cabeçalho da sidebar usa o SVG `web/assets/gll-selo-integridade.svg`, com as cores de navegação já definidas em `tokens.css`. Quando a sidebar se reduz a ícones em tablets, use `web/assets/gll-selo-integridade-marca.svg`; ambos mantêm a ação do botão de voltar à visão geral e não substituem os ícones de navegação do registro central.
 
 As áreas são agrupadas em **Área de trabalho** (Visão geral, Licitações e Orçamentos), **Documentos** (Propostas comerciais e Declarações) e **Administração** (Fornecedores, Usuários, Configurações e Design System). Usuários e Design System seguem a regra atual de acesso de Administrador. Em homologação, Configurações mantém somente o submenu Dados da Empresa; a página Geral e os atalhos duplicados foram removidos. O Design System continua no item próprio da navegação.
 
-A marca da barra lateral usa o lockup vetorial `web/assets/gll-brand.svg` e, na navegação compacta, o emblema `web/assets/gll-mark.svg`. A aba do navegador usa o mesmo selo de integridade em `web/assets/favicon.svg`, com PNG e ICO como alternativas para navegadores compatíveis.
+A aba mantém o título **LiciGestão** e usa o novo monograma L + G em `web/assets/favicon.svg`, com adaptação ao tema claro/escuro do navegador, e PNG/ICO como alternativas. As variantes da marca utilizam exclusivamente a paleta existente de `tokens.css`; sua presença não ativa um tema dark na aplicação.
 
 | Área | Ícone Lucide usado | Chave centralizada |
 | --- | --- | --- |

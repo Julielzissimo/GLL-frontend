@@ -2246,15 +2246,19 @@ textarea[aria-invalid="true"]:focus {
   color: var(--gll-paper);
 }
 
-.login-brand .brand-mark {
-  width: 76px;
-  height: 76px;
-  margin-bottom: 24px;
-  border-radius: var(--gll-radius-lg);
-  background: var(--gll-paper);
-  color: var(--gll-forest) !important;
-  font-size: 26px;
-  box-shadow: 0 18px 44px rgb(10 30 24 / 22%);
+.login-logo {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin-bottom: var(--gll-space-6);
+}
+
+.login-panel-logo {
+  display: none;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--gll-space-6);
 }
 
 .login-brand h1 {
@@ -5696,6 +5700,10 @@ tr.item-won td {
 
   .login-brand {
     display: none;
+  }
+
+  .login-panel-logo {
+    display: block;
   }
 
   .login-panel {
