@@ -17,7 +17,7 @@ test("uses the prototype navigation groups, Lucide icons and existing GLL palett
   assert.match(html, /nav-section-label">ADMINISTRAÇÃO/);
   assert.match(html, /data-navigation-page="commercialProposals"[^>]*>[\s\S]*?Propostas comerciais/);
   assert.match(html, /data-navigation-page="declarations"[^>]*>[\s\S]*?Declarações/);
-  assert.match(html, /id="navDesignSystemButton"[^>]+data-navigation-page="designSystem"/);
+  assert.doesNotMatch(html, /id="navDesignSystemButton"|data-navigation-page="designSystem"/);
   assert.doesNotMatch(html, /navDocumentsButton|documentsNavigationItems|Gerar Documentos/);
 
   for (const iconName of ["layoutDashboard", "briefcaseBusiness", "clipboardList", "fileText", "fileCheck2", "package", "lucideUsers", "settings2", "bookOpen", "menu", "chevronRight", "chevronDown", "bell", "search"]) {
