@@ -67,13 +67,24 @@ export function skipWithoutSyntheticFixture() {
 export async function requireSyntheticOrganization(page, runtime, session) {
   const id = await selectHomologTestOrganization(page, runtime, session);
   if (id) return id;
-  await page.evaluate(async ({ url, key, token }) => {
-    await fetch(`${url}/auth/v1/logout?scope=local`, {
-      method: "POST", headers: { apikey: key, Authorization: `Bearer ${token}` },
-    });
-    localStorage.clear();
-    sessionStorage.clear();
-  }, { url: runtime.supabaseUrl, key: runtime.supabaseAnonKey, token: session.access_token });
+  let revoked = false;
+  try {
+    revoked = await page.evaluate(async ({ url, key, token }) => {
+      try {
+        const response = await fetch(`${url}/auth/v1/logout?scope=local`, {
+          method: "POST", headers: { apikey: key, Authorization: `Bearer ${token}` },
+        });
+        return response.ok;
+      } finally {
+        localStorage.clear();
+        sessionStorage.clear();
+      }
+    }, { url: runtime.supabaseUrl, key: runtime.supabaseAnonKey, token: session.access_token });
+  } catch {
+    // A falha de rede nao deve impedir o skip nem expor a sessao.
+  } finally {
+    console.log(`Encerramento da sessao da fixture: ${revoked ? "confirmado" : "nao confirmado"}.`);
+  }
   console.log("SKIP: vinculo da fixture sintetica ausente ou ambiguo.");
   test.skip(true, "SKIP: vinculo administrador da fixture sintetica ausente ou ambiguo.");
 }

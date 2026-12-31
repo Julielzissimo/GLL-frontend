@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { selectHomologTestOrganization, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
 import { revokeLoginTestSession } from "./login-session-cleanup.js";
 
-test("homolog read-only login and organization isolation", async ({ page, request }) => {
+test("homolog login and isolation without business data writes", async ({ page, request }) => {
   test.skip(process.env.GLL_E2E_EXPECTED_ENVIRONMENT !== "homolog", "Gate exclusivo de homologacao.");
   const required = (name) => {
     const value = process.env[name]?.trim();
