@@ -45,6 +45,7 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
   const selectedOrganizationId = await selectHomologTestOrganization(page, {
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   await page.waitForFunction(() => {
     const appView = document.querySelector("#appView");
     const loadingModal = document.querySelector("#blockingLoadingModal");
@@ -231,6 +232,7 @@ test("homologação anexa e baixa um arquivo de edital pela interface usando R2"
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
 
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   let createdBid = false;
   try {
     await page.waitForFunction(() => {
