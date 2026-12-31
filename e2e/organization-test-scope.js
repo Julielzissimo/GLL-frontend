@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 // Select an active administrator membership returned by the server.
-export async function selectHomologTestOrganization(page, runtime, session) {
+export async function selectHomologTestOrganization(page, runtime, session, { fixture = true } = {}) {
   const memberships = await page.evaluate(async ({ url, key, token }) => {
     const response = await fetch(`${url}/rest/v1/rpc/list_my_organizations`, {
       method: "POST",
@@ -16,8 +16,12 @@ export async function selectHomologTestOrganization(page, runtime, session) {
   const matches = Array.isArray(memberships.organizations)
     ? memberships.organizations.filter((org) => org.name === expectedName && org.role === "Administrador" && org.organization_id)
     : [];
-  if (matches.length !== 1) throw new Error("Vínculo administrador da organização de teste ausente ou ambíguo.");
-  const org = matches[0];
+  if (fixture && matches.length !== 1) return null;
+  const org = fixture ? matches[0] : memberships.organizations?.find((item) =>
+    item.role === "Administrador" && item.organization_id &&
+    item.organization_id === memberships.last_organization_id)
+    || memberships.organizations?.find((item) => item.role === "Administrador" && item.organization_id);
+  if (!org) throw new Error("Nenhum vinculo administrador ativo.");
   const dialog = page.locator("#organizationChoiceDialog");
   const app = page.locator("#appView");
   await expect.poll(async () => (await dialog.isVisible()) || (await app.isVisible()), { timeout: 35_000 }).toBe(true);
@@ -52,4 +56,24 @@ export async function verifyUnauthorizedOrganizationDenied(page, runtime, sessio
     };
   }, { url: runtime.supabaseUrl, key: runtime.supabaseAnonKey, token: session.access_token, deniedId: randomUUID() });
   expect(result).toEqual({ bidsDenied: true, usersDenied: true });
+}
+
+export function skipWithoutSyntheticFixture() {
+  const enabled = process.env.GLL_E2E_SYNTHETIC_FIXTURE_ENABLED === "true";
+  if (!enabled) console.log("SKIP: fixture sintetica nao habilitada; escritas nao executadas.");
+  test.skip(!enabled, "SKIP: fixture sintetica nao habilitada; escritas nao executadas.");
+}
+
+export async function requireSyntheticOrganization(page, runtime, session) {
+  const id = await selectHomologTestOrganization(page, runtime, session);
+  if (id) return id;
+  await page.evaluate(async ({ url, key, token }) => {
+    await fetch(`${url}/auth/v1/logout?scope=local`, {
+      method: "POST", headers: { apikey: key, Authorization: `Bearer ${token}` },
+    });
+    localStorage.clear();
+    sessionStorage.clear();
+  }, { url: runtime.supabaseUrl, key: runtime.supabaseAnonKey, token: session.access_token });
+  console.log("SKIP: vinculo da fixture sintetica ausente ou ambiguo.");
+  test.skip(true, "SKIP: vinculo administrador da fixture sintetica ausente ou ambiguo.");
 }

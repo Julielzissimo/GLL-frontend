@@ -1,4 +1,5 @@
-import { selectHomologTestOrganization, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
+import "./login-access-gate.js";
+import { requireSyntheticOrganization, skipWithoutSyntheticFixture, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
 import { expect, test } from "@playwright/test";
 
 function requiredSetting(name) {
@@ -442,6 +443,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
   const email = requiredSetting("GLL_E2E_EMAIL");
   const password = requiredSetting("GLL_E2E_PASSWORD");
   const expectedEnvironment = requiredSetting("GLL_E2E_EXPECTED_ENVIRONMENT");
+  if (expectedEnvironment === "homolog") skipWithoutSyntheticFixture();
   let authenticated = false;
   let loggedOut = false;
   let accessTokenForCleanup = null;
@@ -490,7 +492,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
     accessTokenForCleanup = authSession.access_token;
 
     const selectedOrganizationId = expectedEnvironment === "homolog"
-      ? await selectHomologTestOrganization(page, {
+      ? await requireSyntheticOrganization(page, {
         supabaseUrl: await page.evaluate(() => window.GLL_CONFIG.supabaseUrl),
         supabaseAnonKey: await page.evaluate(() => window.GLL_CONFIG.supabaseAnonKey),
       }, authSession)

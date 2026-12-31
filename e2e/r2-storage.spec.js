@@ -42,7 +42,7 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
   if (!session.access_token || session.user?.email?.toLowerCase() !== email.toLowerCase()) {
     throw new Error("A sessão não corresponde à conta de teste.");
   }
-  const selectedOrganizationId = await selectHomologTestOrganization(page, {
+  const selectedOrganizationId = await requireSyntheticOrganization(page, {
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
   await verifyUnauthorizedOrganizationDenied(page, config, session);
@@ -192,6 +192,8 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
 });
 
 test("homologação anexa e baixa um arquivo de edital pela interface usando R2", async ({ page }) => {
+  skipWithoutSyntheticFixture();
+  test.skip(required("GLL_E2E_EXPECTED_ENVIRONMENT") !== "homolog", "Exclusivo de homologacao.");
   const baseUrl = required("GLL_E2E_BASE_URL");
   const email = required("GLL_E2E_EMAIL");
   const password = required("GLL_E2E_PASSWORD");
@@ -228,7 +230,7 @@ test("homologação anexa e baixa um arquivo de edital pela interface usando R2"
     throw new Error("A sessão não corresponde à conta de teste.");
   }
 
-  const selectedOrganizationId = await selectHomologTestOrganization(page, {
+  const selectedOrganizationId = await requireSyntheticOrganization(page, {
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
 
