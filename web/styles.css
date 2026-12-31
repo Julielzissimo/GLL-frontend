@@ -6219,15 +6219,31 @@ html.is-loading { overflow: hidden; }
   position: fixed;
   inset: auto;
   margin: 0;
-  width: min(280px, calc(100vw - 16px));
-  max-height: min(320px, calc(100vh - 16px));
-  overflow: auto;
+  width: min(22rem, calc(100vw - 2 * var(--gll-space-2)));
+  max-height: min(24rem, calc(100dvh - 2 * var(--gll-space-2)));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--gll-space-2);
   border: 1px solid var(--gll-line-strong);
   border-radius: var(--gll-radius-md);
   background: var(--gll-paper);
   color: var(--gll-ink);
   box-shadow: var(--gll-shadow-md);
+}
+.organization-menu-heading {
+  padding: var(--gll-space-2) var(--gll-space-3) var(--gll-space-3);
+  margin-bottom: var(--gll-space-1);
+  border-bottom: var(--border-default);
+  color: var(--gll-ink-soft);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.organization-menu-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gll-space-1);
+  min-width: 0;
 }
 .organization-option, .organization-choice-list button {
   display: block;
@@ -6242,6 +6258,44 @@ html.is-loading { overflow: hidden; }
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+.organization-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gll-space-2);
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  border-radius: var(--gll-radius-md);
+}
+.organization-option-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 auto;
+  gap: var(--gll-space-1);
+  min-width: 0;
+}
+.organization-option-copy strong {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.organization-option-copy > span {
+  color: var(--gll-ink-soft);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+}
+.organization-option-current {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gll-space-1);
+  flex: 0 0 auto;
+  color: var(--gll-success);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+.organization-option-current svg { display: block; width: 1rem; height: 1rem; }
+.organization-option:focus-visible { outline-offset: -2px; }
 .organization-option:hover, .organization-option[aria-current], .organization-choice-list button:hover {
   background: var(--gll-selection-bg);
 }

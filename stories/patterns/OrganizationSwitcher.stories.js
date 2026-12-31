@@ -7,7 +7,8 @@ export const MultipleOrganizations = {
     const root = document.createElement("div");
     const organizations = [
       { organization_id: "a", name: "Organização A", role: "Administrador" },
-      { organization_id: "b", name: "Organização B", role: "Analista" },
+      { organization_id: "b", name: "Organização B de Suprimentos e Serviços", role: "Analista" },
+      { organization_id: "c", name: "Organização C", role: "Administrador" },
     ];
     let active = "a";
     root.innerHTML = `<div class="organization-switcher" style="max-width: 258px">

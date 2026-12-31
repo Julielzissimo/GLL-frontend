@@ -41,31 +41,70 @@ export function organizationFetch(fetcher, organizationId, isCurrent, requests =
 }
 
 export function mountOrganizationMenu({ button, menu, getOrganizations, getActiveId, onSelect }) {
+  const position = () => {
+    const rect = button.getBoundingClientRect();
+    const bounds = menu.getBoundingClientRect();
+    const gap = 4;
+    const margin = 8;
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - bounds.width - margin));
+    const below = rect.bottom + gap;
+    const above = rect.top - gap - bounds.height;
+    const top = below + bounds.height <= window.innerHeight - margin ? below
+      : above >= margin ? above : Math.max(margin, Math.min(below, window.innerHeight - bounds.height - margin));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  };
+  const onScroll = (event) => { if (!menu.contains(event.target)) position(); };
   const close = (focus = false) => {
     if (menu.matches(":popover-open")) menu.hidePopover();
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
+    window.removeEventListener("resize", position);
+    window.removeEventListener("scroll", onScroll, true);
     if (focus) button.focus();
   };
   const open = () => {
     menu.replaceChildren();
+    const heading = document.createElement("div");
+    heading.className = "organization-menu-heading";
+    heading.textContent = "Selecionar organização";
+    menu.append(heading);
+    const options = document.createElement("div");
+    options.className = "organization-menu-options";
     for (const org of getOrganizations()) {
       const item = document.createElement("button");
       item.type = "button";
       item.className = "organization-option";
       const active = org.organization_id === getActiveId();
       if (active) item.setAttribute("aria-current", "true");
-      item.textContent = `${org.name} · ${org.role}${active ? " (atual)" : ""}`;
+      const copy = document.createElement("span");
+      copy.className = "organization-option-copy";
+      const name = document.createElement("strong");
+      name.textContent = org.name;
+      const role = document.createElement("span");
+      role.textContent = org.role;
+      copy.append(name, role);
+      item.append(copy);
+      if (active) {
+        const current = document.createElement("span");
+        current.className = "organization-option-current";
+        const check = document.createElement("span");
+        check.setAttribute("aria-hidden", "true");
+        check.innerHTML = window.GLLDesignSystem?.ICONS.success || "";
+        current.append(check, document.createTextNode("Atual"));
+        item.append(current);
+      }
       item.addEventListener("click", () => { close(true); if (!active) void onSelect(org.organization_id); });
-      menu.append(item);
+      options.append(item);
     }
+    menu.append(options);
     menu.hidden = false;
-    const rect = button.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 280))}px`;
-    menu.style.top = `${Math.min(rect.bottom + 4, Math.max(8, window.innerHeight - Math.min(320, menu.scrollHeight || 320)))}px`;
     menu.showPopover();
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", onScroll, true);
     button.setAttribute("aria-expanded", "true");
-    menu.querySelector("button")?.focus();
+    (menu.querySelector('[aria-current="true"]') || menu.querySelector("button"))?.focus();
   };
   button.addEventListener("click", () => menu.hidden ? open() : close(true));
   const keydown = (event) => {
@@ -81,6 +120,9 @@ export function mountOrganizationMenu({ button, menu, getOrganizations, getActiv
   };
   button.addEventListener("keydown", keydown);
   menu.addEventListener("keydown", keydown);
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget) && event.relatedTarget !== button) close();
+  });
   document.addEventListener("click", (event) => {
     if (!button.contains(event.target) && !menu.contains(event.target)) close();
   });
