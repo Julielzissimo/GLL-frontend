@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-30-issue-798-homolog",
+  "release_id": "2026-12-31-issue-803-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3790,6 +3790,14 @@
         "supabase/migrations/20261230120200_multi_organization_broadcasts.sql",
         "supabase/migrations/20261230120300_multi_organization_chat_notifications.sql"
       ]
+    },
+    {
+      "id": "ISSUE-803",
+      "backend_commits": [],
+      "frontend_commits": [
+        "bc0e4a3c993b194ba9759e471fd271249d23c9ac"
+      ],
+      "migrations": []
     }
   ]
 }
