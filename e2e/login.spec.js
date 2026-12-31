@@ -1,4 +1,4 @@
-import { selectHomologTestOrganization } from "./organization-test-scope.js";
+import { selectHomologTestOrganization, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
 import { expect, test } from "@playwright/test";
 import {
   revokeLoginTestSession,
@@ -675,6 +675,13 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
       }, authSession)
       : null;
 
+    if (selectedOrganizationId) {
+      await verifyUnauthorizedOrganizationDenied(page, {
+        supabaseUrl: await page.evaluate(() => window.GLL_CONFIG.supabaseUrl),
+        supabaseAnonKey: await page.evaluate(() => window.GLL_CONFIG.supabaseAnonKey),
+      }, authSession);
+    }
+
     await page.waitForFunction(
       () => {
         const appView = document.querySelector("#appView");
@@ -810,7 +817,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
     if (expectedEnvironment === "production") {
       await logoutTestSession(page);
       loggedOut = true;
-      console.log(`Login validado em ${expectedEnvironment}; ${isolationCheck.tablesChecked} tabelas retornaram apenas dados permitidos pela organiza��o.`);
+      console.log(`Login validado em ${expectedEnvironment}; ${isolationCheck.tablesChecked} tabelas retornaram apenas dados permitidos pela organização.`);
       return;
     }
 

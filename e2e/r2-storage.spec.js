@@ -1,4 +1,4 @@
-import { selectHomologTestOrganization } from "./organization-test-scope.js";
+import { selectHomologTestOrganization, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
 import { expect, test } from "@playwright/test";
 
 function required(name) {
@@ -18,7 +18,7 @@ test("ambiente configurado envia, lê e exclui somente um arquivo sintético no 
   if (!["homolog", "production"].includes(expectedEnvironment)) {
     throw new Error("Ambiente R2 esperado inválido.");
   }
-  test.skip(expectedEnvironment === "production", "Produ��o permanece somente leitura.");
+  test.skip(expectedEnvironment === "production", "Produção permanece somente leitura.");
   test.setTimeout(120_000);
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
   const config = await page.evaluate(() => window.GLL_CONFIG);
@@ -49,6 +49,7 @@ test("ambiente configurado envia, lê e exclui somente um arquivo sintético no 
   const selectedOrganizationId = await selectHomologTestOrganization(page, {
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   await page.waitForFunction(() => {
     const appView = document.querySelector("#appView");
     const loadingModal = document.querySelector("#blockingLoadingModal");
@@ -235,6 +236,7 @@ test("homologação anexa e baixa um arquivo de edital pela interface usando R2"
     supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
   }, session);
 
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   let createdBid = false;
   try {
     await page.waitForFunction(() => {
