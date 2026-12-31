@@ -1,3 +1,4 @@
+import { selectHomologTestOrganization } from "./organization-test-scope.js";
 import { expect, test } from "@playwright/test";
 
 function requiredSetting(name) {
@@ -488,6 +489,13 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
     authenticated = true;
     accessTokenForCleanup = authSession.access_token;
 
+    const selectedOrganizationId = expectedEnvironment === "homolog"
+      ? await selectHomologTestOrganization(page, {
+        supabaseUrl: await page.evaluate(() => window.GLL_CONFIG.supabaseUrl),
+        supabaseAnonKey: await page.evaluate(() => window.GLL_CONFIG.supabaseAnonKey),
+      }, authSession)
+      : null;
+
     await page.waitForFunction(
       () => {
         const appView = document.querySelector("#appView");
@@ -545,34 +553,8 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       throw new Error("A configuração pública do Supabase não foi carregada.");
     }
 
-    if (expectedEnvironment === "homolog") {
-      await page.locator("#navUsersButton").click();
-      await page.locator("#usersPage").waitFor({ state: "visible" });
-      const organizationLabel = (await page.locator("#workspaceSummary").getAttribute("title"))?.trim();
-      const organizationQuery = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken }) => {
-        const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=name`, {
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${accessToken}`,
-          },
-        });
-        return { status: response.status, rows: response.ok ? await response.json() : null };
-      }, { supabaseUrl: runtime.supabaseUrl, anonKey: runtime.supabaseAnonKey, accessToken: authSession.access_token });
-
-      if (organizationQuery.status !== 200 || !Array.isArray(organizationQuery.rows)) {
-        throw new Error("Não foi possível validar o escopo de organizações pela sessão autenticada.");
-      }
-      if (organizationQuery.rows.length !== 1) {
-        throw new Error("A sessão autenticada consegue consultar uma quantidade inesperada de organizações.");
-      }
-      const sessionOrganizationName = organizationQuery.rows[0].name?.trim();
-      if (!sessionOrganizationName || normalizedOrganizationName(organizationLabel || "") !== normalizedOrganizationName(sessionOrganizationName)) {
-        throw new Error("A organização exibida não corresponde à única organização visível para a sessão.");
-      }
-    }
-
-    const isolationCheck = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken }) => {
-      const headers = { apikey: anonKey, Authorization: `Bearer ${accessToken}` };
+    const isolationCheck = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken, selectedOrganizationId }) => {
+      const headers = { apikey: anonKey, Authorization: `Bearer ${accessToken}`, ...(selectedOrganizationId ? { "X-Organization-Id": selectedOrganizationId } : {}) };
       const query = async (table, fields) => {
         try {
           const response = await fetch(`${supabaseUrl}/rest/v1/${table}?select=${fields}`, { headers });
@@ -586,7 +568,14 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
 
       const [organizationRows, userRows, bidRows, quotationRows, supplierRows] = await Promise.all([
         query("organizations", "id"),
-        query("app_users", "organization_id"),
+        selectedOrganizationId
+          ? (async () => {
+            const response = await fetch(`${supabaseUrl}/rest/v1/rpc/list_organization_users`, {
+              method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}",
+            });
+            return { ok: response.ok, rows: response.ok ? await response.json() : [] };
+          })()
+          : query("app_users", "organization_id"),
         query("bids", "id,organization_id"),
         query("quotations", "id,organization_id"),
         query("suppliers", "organization_id"),
@@ -597,6 +586,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       }
 
       const organizationId = organizationRows.rows[0].id;
+      if (selectedOrganizationId && organizationId !== selectedOrganizationId) return { passed: false, tablesChecked: 0, rowsChecked: 0 };
       const bidIds = new Set(bidRows.rows.map((row) => row.id));
       const quotationIds = new Set(quotationRows.rows.map((row) => row.id));
       const [itemRows, documentRows, failureRows, budgetModelRows, budgetRows, quotationItemRows] = await Promise.all([
@@ -632,7 +622,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
         tablesChecked: allResults.length + 1,
         rowsChecked: allResults.reduce((count, result) => count + result.rows.length, 1),
       };
-    }, { supabaseUrl: runtime.supabaseUrl, anonKey: runtime.supabaseAnonKey, accessToken: authSession.access_token });
+    }, { supabaseUrl: runtime.supabaseUrl, anonKey: runtime.supabaseAnonKey, accessToken: authSession.access_token, selectedOrganizationId });
 
     if (!isolationCheck.passed) {
       throw new Error("A sessão não passou na verificação de isolamento das tabelas da organização.");
@@ -722,6 +712,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
           Authorization: `Bearer ${accessToken}`,
           "Content-Type": "application/json",
           Prefer: "return=representation",
+          "X-Organization-Id": selectedOrganizationId,
         };
         const query = new URLSearchParams({ select: "auth_user_id,name,full_name,display_name", auth_user_id: `eq.${authUserId}` });
         const currentResponse = await fetch(`${supabaseUrl}/rest/v1/app_users?${query}`, { headers });
@@ -743,6 +734,7 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
         anonKey: runtime.supabaseAnonKey,
         accessToken: authSession.access_token,
         authUserId: authSession.user.id,
+        selectedOrganizationId,
       });
       if (!profileUpdate.passed) {
         throw new Error(`A política de edição do perfil rejeitou ${profileUpdate.stage} (HTTP ${profileUpdate.status}).`);
