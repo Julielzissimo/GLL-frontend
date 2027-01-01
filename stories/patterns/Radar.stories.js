@@ -53,7 +53,20 @@ export const DetalhesDaContratacao = {
           <section class="section-band radar-detail-section"><div class="radar-detail-section-heading"><div><h2>Cadastrar edital</h2><p>Vincule os itens a um edital existente ou crie um novo.</p></div></div><p>Após a importação, o GLL identifica itens existentes e informa possíveis conflitos.</p><button class="quiet-action compact-action" type="button">Abrir edital no GLL</button></section>
         </aside>
       </div>
-      <section class="section-band radar-detail-section"><div class="radar-detail-section-heading"><div><h2>Itens da contratação</h2><p>3 itens disponíveis no cache do Radar · Itens atualizados em 10/10/2026, 15:30.</p></div></div><p class="radar-feedback" data-tone="warning" role="status"><strong>Orçamento sigiloso</strong><span>Os valores não serão tratados como preço.</span></p><div class="table-wrap radar-detail-items-wrap" role="region" tabindex="0" aria-label="Itens da contratação"><table class="radar-results-table radar-items-table"><caption class="sr-only">Itens da contratação armazenados no Radar</caption><thead><tr><th scope="col">Item</th><th scope="col">Descrição</th><th scope="col">Quantidade</th><th scope="col">Unidade</th><th scope="col">Valor unitário estimado</th><th scope="col">Valor total</th><th scope="col">Situação</th><th scope="col">Critério</th><th scope="col">Informação complementar</th></tr></thead><tbody><tr><td>1</td><td>Veículo utilitário</td><td>1</td><td>Unidade</td><td>Orçamento sigiloso</td><td>Orçamento sigiloso</td><td>Em andamento</td><td>Menor preço</td><td>Entrega em até 10 dias</td></tr></tbody></table></div></section>
+      <section class="section-band radar-detail-section">
+        <div class="radar-detail-section-heading"><div class="radar-item-count-heading"><h2>Itens da contratação</h2><span class="supplier-tag radar-items-total">Total: 2 itens</span></div></div>
+        <p class="radar-feedback" data-tone="warning" role="status"><strong>Orçamento sigiloso</strong><span>Os valores não serão tratados como preço.</span></p>
+        <div class="table-wrap radar-detail-items-wrap" role="region" tabindex="0" aria-label="Itens da contratação">
+          <table class="radar-results-table radar-items-table">
+            <caption class="sr-only">Itens da contratação armazenados no Radar</caption>
+            <thead><tr><th scope="col" class="radar-item-number">Item</th><th scope="col" class="radar-item-description">Descrição</th><th scope="col" class="numeric">Quantidade</th><th scope="col" class="radar-item-unit">Unidade</th><th scope="col" class="numeric">Valor estimado</th><th scope="col" class="numeric">Valor total</th></tr></thead>
+            <tbody>
+              <tr><td class="radar-item-number">1</td><td class="radar-item-description"><span class="radar-description-preview">Veículo utilitário para transporte de equipes</span></td><td class="numeric">1</td><td class="radar-item-unit">Unidade</td><td class="numeric">Orçamento sigiloso</td><td class="numeric">Orçamento sigiloso</td></tr>
+              <tr><td class="radar-item-number">2</td><td class="radar-item-description"><span class="radar-description-preview">Equipamento de apoio para operação em campo</span></td><td class="numeric">2</td><td class="radar-item-unit">Unidade</td><td class="numeric">R$ 2.000,00</td><td class="numeric">R$ 4.000,00</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </section>`),
 };
 
