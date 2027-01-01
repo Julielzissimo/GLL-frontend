@@ -1589,6 +1589,8 @@ class SupabaseStore {
       const batchSize = 1000;
       for (let offset = 0; ; offset += batchSize) {
         const { data, error } = await client.from(tableName).select("*").order("id").range(offset, offset + batchSize - 1);
+        // The frontend can be published while the matching migration is being applied.
+        if (offset === 0 && ["PGRST205", "42P01"].includes(error?.code)) return [];
         assertSupabase(error);
         rows.push(...(data || []));
         if (!data || data.length < batchSize) break;
