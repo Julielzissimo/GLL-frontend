@@ -35,9 +35,11 @@ test("uma única organização aparece sem controle de seleção", async ({ cont
   await context.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({
     contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: sdk,
   }));
+  let selectionWrites = 0;
   await context.route("**/mock-api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.split("/").pop();
+    if (path === "select_my_organization") selectionWrites += 1;
     let data = [];
     if (path === "list_my_organizations") data = { organizations: [org], last_organization_id: null };
     if (path === "select_my_organization") data = org;
@@ -59,6 +61,7 @@ test("uma única organização aparece sem controle de seleção", async ({ cont
   await expect(page.locator("#organizationMenu")).toBeHidden();
   await page.keyboard.press("Tab");
   await expect(page.locator("#workspaceSwitchButton")).not.toBeFocused();
+  expect(selectionWrites).toBe(0);
 });
 
 test("abas mantêm organização e papel independentes", async ({ context }) => {
