@@ -10117,3 +10117,115 @@ button.history-row:hover {
   border-color: currentColor;
   border-right-color: transparent;
 }
+
+/* Pendências da licitação e da visão geral */
+.pending-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pending-panel .pending-list {
+  align-content: start;
+  flex: 1;
+}
+
+.home-pendency-item {
+  min-height: 60px;
+  padding: var(--gll-space-2) 0;
+}
+
+.home-pendency-item .pending-document-copy {
+  gap: var(--gll-space-1);
+}
+
+.home-pendency-item strong,
+.home-pendency-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-pendency-item small {
+  margin-top: 0;
+}
+
+.home-pendency-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gll-space-2);
+  margin-top: var(--gll-space-2);
+}
+
+.home-pendency-pagination[hidden],
+#bidPendencyCancel[hidden],
+#homePendencyOpenBid[hidden] {
+  display: none;
+}
+
+.home-pendency-pagination span {
+  color: var(--gll-ink-soft);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.bid-pendency-list {
+  display: grid;
+}
+
+.bid-pendency-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--gll-space-4);
+  padding: var(--gll-space-4) 0;
+  border-top: 1px solid var(--gll-line);
+}
+
+.bid-pendency-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bid-pendency-copy p,
+.home-pendency-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bid-pendency-copy p {
+  margin: var(--gll-space-1) 0;
+}
+
+.bid-pendency-copy small {
+  color: var(--gll-ink-soft);
+}
+
+.bid-pendency-row.is-complete .bid-pendency-copy strong {
+  color: var(--gll-ink-soft);
+}
+
+.bid-pendency-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gll-space-2);
+}
+
+#homePendencyDialogMeta {
+  color: var(--gll-ink-soft);
+}
+
+@media (max-width: 850px) {
+  .bid-pendency-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gll-space-2);
+  }
+}
+
+@media (max-width: 480px) {
+  .home-pendency-pagination {
+    flex-wrap: wrap;
+  }
+}
+
