@@ -1,3 +1,4 @@
+import { createBidPendenciesFeature } from "./bid-pendencies.js";
 import { createBidFollowupFeature } from "./bid-followup.js";
 import { formatCnpj, isValidCnpj } from "./company-data.js";
 import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "./download-button.js";
@@ -127,6 +128,7 @@ const PAGE_ROUTE_NAMES = {
   radarSearch: "radar-de-licitacoes",
   edit: "nova-licitacao",
   items: "itens",
+  pendencies: "pendencias",
   history: "historico",
   billing: "faturamento",
   cashflow: "fluxo-de-caixa",
@@ -192,6 +194,7 @@ const appState = {
   bids: [],
   items: [],
   documents: [],
+  bidPendencies: [],
   failureHistory: [],
   statusHistory: [],
   bidActivity: [],
@@ -694,7 +697,7 @@ class IndexedDbStore {
     this.requiresAuthenticationBeforeData = false;
     const storageSuffix = sanitizeStorageSuffix(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment);
     this.dbName = `gll-web-data-v4-${storageSuffix}`;
-    this.version = 7;
+    this.version = 8;
     this.authDbName = `gll-web-auth-v2-${storageSuffix}`;
     this.authVersion = 1;
     this.db = null;
@@ -720,6 +723,10 @@ class IndexedDbStore {
         }
         if (!db.objectStoreNames.contains("documents")) {
           const store = db.createObjectStore("documents", { keyPath: "id", autoIncrement: true });
+          store.createIndex("bid_id", "bid_id", { unique: false });
+        }
+        if (!db.objectStoreNames.contains("bid_pendencies")) {
+          const store = db.createObjectStore("bid_pendencies", { keyPath: "id" });
           store.createIndex("bid_id", "bid_id", { unique: false });
         }
         if (!db.objectStoreNames.contains("failure_history")) {
@@ -1223,6 +1230,29 @@ class IndexedDbStore {
     await this.tx(tableName, "readwrite", (entries) => entries.delete(Number(entryId)));
   }
 
+  async saveBidPendency(fields, id) {
+    const existing = id ? (await this.getAll("bid_pendencies")).find((row) => row.id === id && row.bid_id === fields.bid_id) : null;
+    if (id && !existing) throw new Error("Pendência não encontrada.");
+    const now = timestampNow();
+    const task = { ...(existing || { id: crypto.randomUUID(), completed: false, completed_at: null, created_at: now }),
+      ...fields, organization_id: appState.currentOrganizationId, updated_at: now };
+    await this.tx("bid_pendencies", "readwrite", (rows) => rows.put(task));
+    return task;
+  }
+
+  async setBidPendencyCompleted(id, completed) {
+    const task = (await this.getAll("bid_pendencies")).find((row) => row.id === id);
+    if (!task) throw new Error("Pendência não encontrada.");
+    const now = timestampNow();
+    const updated = { ...task, completed, completed_at: completed ? now : null, updated_at: now };
+    await this.tx("bid_pendencies", "readwrite", (rows) => rows.put(updated));
+    return updated;
+  }
+
+  async deleteBidPendency(id) {
+    await this.tx("bid_pendencies", "readwrite", (rows) => rows.delete(id));
+  }
+
   async saveDocument(bidId, documentData, documentId) {
     const record = normalizeDocumentRecord({ ...documentData, id: documentId || undefined, bid_id: bidId });
     await this.tx("documents", "readwrite", (documents) => {
@@ -1554,6 +1584,22 @@ class SupabaseStore {
 
   async getAll(tableName) {
     const client = await this.open();
+    if (tableName === "bid_pendencies") {
+      const rows = [];
+      const batchSize = 1000;
+      for (let offset = 0; ; offset += batchSize) {
+        const { data, error } = await client.from(tableName).select("*").order("id").range(offset, offset + batchSize - 1);
+        // The frontend can be published while the matching migration is being applied.
+        if (offset === 0 && ["PGRST205", "42P01"].includes(error?.code)) return [];
+        assertSupabase(error);
+        rows.push(...(data || []));
+        if (!data || data.length < batchSize) break;
+      }
+      if (!rows.length) return rows;
+      const { data: labels, error } = await client.rpc("list_assigned_pendency_bid_labels");
+      assertSupabase(error);
+      return rows.map((row) => ({ ...row, bid_label: labels?.[row.id] || null }));
+    }
     const query = client.from(tableName).select("*");
     const { data, error } = ["bids", "quotations"].includes(tableName) ? await query.is("deleted_at", null) : await query;
     if (tableName === "failure_history" && isMissingFailureHistoryTableError(error)) return [];
@@ -2153,6 +2199,30 @@ class SupabaseStore {
     assertSupabase(error);
   }
 
+  async saveBidPendency(fields, id) {
+    const client = await this.open();
+    const { bid_id, ...changes } = fields;
+    const query = id
+      ? client.from("bid_pendencies").update(changes).eq("id", id).eq("bid_id", bid_id)
+      : client.from("bid_pendencies").insert(fields);
+    const { data, error } = await query.select("*").single();
+    assertSupabase(error);
+    return data;
+  }
+
+  async setBidPendencyCompleted(id, completed) {
+    const client = await this.open();
+    const { data, error } = await client.from("bid_pendencies").update({ completed }).eq("id", id).select("*").single();
+    assertSupabase(error);
+    return data;
+  }
+
+  async deleteBidPendency(id) {
+    const client = await this.open();
+    const { error } = await client.from("bid_pendencies").delete().eq("id", id).select("id").single();
+    assertSupabase(error);
+  }
+
   async saveDocument(bidId, documentData, documentId) {
     const client = await this.open();
     const record = normalizeDocumentRecord({ ...documentData, id: documentId || undefined, bid_id: bidId });
@@ -2291,6 +2361,26 @@ class SupabaseStore {
 }
 
 const store = createStore();
+const bidPendenciesFeature = createBidPendenciesFeature({
+  getState: () => appState,
+  getStore: () => store,
+  escapeHtml,
+  bidDisplayNumber,
+  userDisplayName,
+  navigate: (page) => setPage(page),
+  loadBid: (id) => loadBid(id),
+  focusOrganizationDocument: (id) => organizationDocumentsFeature.focusDocument(id),
+  toast: (message, tone) => showToast(message, tone),
+  onChanged: (change) => {
+    if (change.type === "delete") appState.bidPendencies = appState.bidPendencies.filter((row) => row.id !== change.id);
+    else {
+      const previous = appState.bidPendencies.find((row) => row.id === change.task.id);
+      appState.bidPendencies = [...appState.bidPendencies.filter((row) => row.id !== change.task.id), { ...previous, ...change.task }];
+    }
+    renderBids();
+    renderDetails();
+  },
+});
 const billingFeature = createBillingFeature({
   getBid: currentBid,
   getQuotation: () => appState.quotations.find((row) => Number(row.id) === Number(currentBid()?.quotation_id)) || null,
@@ -3705,6 +3795,7 @@ function bindEvents() {
   refs.userSearchInput.addEventListener("input", renderUsers);
   refs.userRoleFilter.addEventListener("change", renderUsers);
   refs.itemsTabButton.addEventListener("click", () => setPage("items"));
+  $("bidPendenciesTabButton").addEventListener("click", () => setPage("pendencies"));
   refs.bidHistoryTabButton.addEventListener("click", () => setPage("history"));
   refs.billingTabButton.addEventListener("click", () => setPage("billing"));
   refs.failuresTabButton.addEventListener("click", () => setPage("failures"));
@@ -4740,6 +4831,7 @@ function resetAuthenticatedView({ showLogin = true } = {}) {
   refs.appView.classList.remove("mobile-nav-open");
   updateMainNavigationState();
   for (const key of DATA_KEYS) appState[key] = [];
+  bidPendenciesFeature.reset();
   updateNotificationsIndicator();
   userAvatarUrlCache.clear();
   resetProfilePhotoEditor();
@@ -5015,6 +5107,7 @@ function breadcrumbItems(page) {
   const home = { label: "Visão geral", page: "home" };
   const pageLabels = {
     items: "Itens",
+    pendencies: "Pendências",
     billing: "Faturamento",
     cashflow: "Fluxo de Caixa",
     failures: "Falhas",
@@ -5025,7 +5118,7 @@ function breadcrumbItems(page) {
     organizationDocuments: "Kit de Documentos",
   };
 
-  if (["items", "billing", "failures"].includes(page)) {
+  if (["items", "pendencies", "billing", "failures"].includes(page)) {
     if (compact) return [{ label: "Licitações", page: "bids" }, { label: pageLabels[page] }];
     const number = bidDisplayNumber(currentBid());
     return [
@@ -5282,13 +5375,13 @@ if (typeof ResizeObserver === "function") {
   workspaceNameResizeObserver.observe(refs.workspaceName);
 }
 
-const DATA_KEYS = ["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations"];
+const DATA_KEYS = ["bids", "items", "documents", "bidPendencies", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations"];
 const LIVE_RESOURCE_TABLES = new Set([
-  "bids", "items", "documents", "failure_history", "bid_status_history", "bid_activity",
+  "bids", "items", "documents", "bid_pendencies", "failure_history", "bid_status_history", "bid_activity",
   "quotations", "quotation_items", "app_users", "app_user_invitations", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
   "bid_item_deliveries", "bid_item_invoices",
 ]);
-const BID_DETAIL_PAGES = new Set(["items", "billing", "failures", "edit"]);
+const BID_DETAIL_PAGES = new Set(["items", "pendencies", "billing", "failures", "edit"]);
 const BID_LIST_PAGES = new Set(["home", "bids"]);
 let sessionEpoch = 0;
 let dataRequest = 0;
@@ -5361,14 +5454,14 @@ function selectedDataSignature(data) {
 function visibleRealtimeResources() {
   const resources = new Set(["user_notification_states"]);
   if (BID_DETAIL_PAGES.has(appState.activePage)) {
-    ["bids", "items", "documents", "failure_history", "bid_status_history", "bid_activity", "quotations", "quotation_items"]
+    ["bids", "items", "documents", "bid_pendencies", "failure_history", "bid_status_history", "bid_activity", "quotations", "quotation_items"]
       .forEach((resource) => resources.add(resource));
     if (appState.activePage === "billing") {
       ["bid_item_fulfillments", "bid_item_commitments", "bid_item_deliveries", "bid_item_invoices"]
         .forEach((resource) => resources.add(resource));
     }
   } else if (BID_LIST_PAGES.has(appState.activePage)) {
-    ["bids", "items", "documents", "quotations", "quotation_items"]
+    ["bids", "items", "documents", "bid_pendencies", "quotations", "quotation_items"]
       .forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "quotations") {
     ["quotations", "quotation_items"].forEach((resource) => resources.add(resource));
@@ -5493,6 +5586,10 @@ async function fetchLiveResource(resource) {
       if (BID_LIST_PAGES.has(page)) return result("documents", normalizeLiveRows(resource, await liveRows("documents")));
       return null;
     }
+    case "bid_pendencies": {
+      if (bidContext || BID_LIST_PAGES.has(page)) return result("bidPendencies", await liveRows("bid_pendencies"));
+      return null;
+    }
     case "failure_history": {
       if (bidContext) return result("failureHistory", normalizeLiveRows(resource, await liveRows("failure_history", "bid_id", appState.currentBidId)), "bid_id", appState.currentBidId);
       return null;
@@ -5583,7 +5680,7 @@ async function fetchLiveResource(resource) {
 
 function renderLiveUpdates(resources) {
   const keys = new Set(resources);
-  if (["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems"].some((key) => keys.has(key))) {
+  if (["bids", "items", "documents", "bidPendencies", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems"].some((key) => keys.has(key))) {
     renderBids();
     renderDetails();
     renderQuotations();
@@ -5808,6 +5905,7 @@ async function reloadData({ background = false, initialAccessVerified = false } 
         return appState.userInvitations;
       })
       : Promise.resolve([]),
+    store.getAll("bid_pendencies"),
   ]);
   // Discard stale responses after logout, another login, or a newer refresh.
   if (epoch !== sessionEpoch || request !== dataRequest || !appState.authenticated) return;
@@ -5841,6 +5939,7 @@ async function reloadData({ background = false, initialAccessVerified = false } 
   next.quotationItems = rows[5]
     .map(normalizeQuotationItemRecord)
     .sort((a, b) => Number(a.item_number || 0) - Number(b.item_number || 0));
+  next.bidPendencies = rows[11] || [];
   next.userInvitations = rows[10] || [];
   const unfinishedInvitationEmails = new Set(next.userInvitations
     .filter((invitation) => invitation.status !== "completed")
@@ -5911,7 +6010,7 @@ function writeNavigationRoute(page, mode = "push") {
   if (mode === "none" || !appState.authenticated) return;
   const params = new URLSearchParams(window.location.search);
   params.set("page", PAGE_ROUTE_NAMES[page] || PAGE_ROUTE_NAMES.home);
-  if (["items", "history", "billing", "failures"].includes(page) && appState.currentBidId) {
+  if (["items", "pendencies", "history", "billing", "failures"].includes(page) && appState.currentBidId) {
     params.set("licitacao", appState.currentBidId);
   } else {
     params.delete("licitacao");
@@ -5945,7 +6044,7 @@ function applyNavigationRoute(options = {}) {
   const route = readNavigationRoute();
   let routePage = route.page;
   let routeIsValid = route.isKnownPage;
-  if (["items", "documents", "history", "billing", "failures"].includes(route.page)) {
+  if (["items", "documents", "pendencies", "history", "billing", "failures"].includes(route.page)) {
     const bid = appState.bids.find((row) => row.id === route.bidId);
     if (!bid) routeIsValid = false;
     else {
@@ -5974,7 +6073,7 @@ function applyNavigationRoute(options = {}) {
 }
 
 function setPage(page, options = {}) {
-  const detailPages = ["items", "history", "billing", "failures"];
+  const detailPages = ["items", "pendencies", "history", "billing", "failures"];
   const declarationPages = ["declarations", "declarationLibrary", "declarationSettings", "declarationHistory"];
   page = resolveAuthorizedPage(page);
   if (page === "documents") page = appState.currentBidId ? "items" : "home";
@@ -6033,6 +6132,10 @@ function setPage(page, options = {}) {
   refs.metricsSection.classList.toggle("hidden", page !== "items");
   refs.detailsArea.classList.toggle("hidden", !showDetail);
   refs.itemsPanel.classList.toggle("hidden", page !== "items");
+  $("bidPendenciesPanel").classList.toggle("hidden", page !== "pendencies");
+  $("bidPendenciesTabButton").classList.toggle("active", page === "pendencies");
+  $("bidPendenciesTabButton").setAttribute("aria-selected", String(page === "pendencies"));
+  if (page === "pendencies") bidPendenciesFeature.renderBid();
   refs.bidHistoryPanel.classList.toggle("hidden", page !== "history");
   refs.billingPanel.classList.toggle("hidden", page !== "billing");
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
@@ -6501,7 +6604,7 @@ function updateBidWorkspaceHeader() {
   refs.currentBidAgency.textContent = bid?.buyer_agency || "Preencha os dados para cadastrar um novo edital.";
   bidFollowupFeature.updateAvailability(Boolean(
     bid && appState.authenticated && store.requiresAuthenticationBeforeData
-      && ["items", "history", "billing", "failures"].includes(appState.activePage),
+      && ["items", "pendencies", "history", "billing", "failures"].includes(appState.activePage),
   ));
 }
 
@@ -6939,50 +7042,7 @@ function renderHomeSummary() {
     button.addEventListener("click", () => loadBid(button.dataset.upcomingBid));
   });
 
-  const organizationDocumentPendencies = [...appState.organizationDocumentPendencies]
-    .filter((document) => document.expiresOn && Number.isFinite(Number(document.daysRemaining)))
-    .sort((left, right) => Number(left.daysRemaining) - Number(right.daysRemaining));
-  const pendingBidDocuments = appState.documents
-    .filter((document) => !document.has_document)
-    .slice(0, 5);
-  const pending = [
-    ...organizationDocumentPendencies.map((document) => ({ type: "organization", document })),
-    ...pendingBidDocuments.map((document) => ({ type: "bid", document })),
-  ];
-  refs.pendingDocumentsList.innerHTML = pending.length
-    ? pending.map(({ type, document }) => {
-        if (type === "organization") {
-          const daysRemaining = Number(document.daysRemaining);
-          const daysLate = Math.abs(daysRemaining);
-          const tone = daysRemaining <= 0 ? "critical" : "attention";
-          const status = daysRemaining < 0
-            ? `Vencido há ${daysLate} ${daysLate === 1 ? "dia" : "dias"}`
-            : daysRemaining === 0
-              ? "Vence hoje"
-              : daysRemaining === 1
-                ? "Falta 1 dia para vencer"
-                : `Faltam ${daysRemaining} dias para vencer`;
-          return `<button class="pending-item pending-organization-document" type="button" data-pending-organization-document="${escapeHtml(document.id)}">
-            <span class="pending-icon ${tone}" aria-hidden="true">!</span>
-            <span class="pending-document-copy"><strong>${escapeHtml(document.title || "Documento")}</strong><small class="pending-expiry-message ${tone}">${escapeHtml(status)}</small></span>
-          </button>`;
-        }
-        const bid = appState.bids.find((row) => row.id === document.bid_id);
-        return `<button class="pending-item" type="button" data-pending-bid="${escapeHtml(document.bid_id)}"><span class="pending-icon">!</span><span><strong>${escapeHtml(document.document_type || "Documento")}</strong><small>${escapeHtml(bidDisplayNumber(bid) || document.bid_id || "")}</small></span></button>`;
-      }).join("")
-    : `<div class="empty-state compact-empty">Nenhuma pendência documental.</div>`;
-  refs.pendingDocumentsList.querySelectorAll("[data-pending-bid]").forEach((button) => {
-    button.addEventListener("click", () => {
-      loadBid(button.dataset.pendingBid);
-      setPage("items");
-    });
-  });
-  refs.pendingDocumentsList.querySelectorAll("[data-pending-organization-document]").forEach((button) => {
-    button.addEventListener("click", () => {
-      setPage("organizationDocuments");
-      organizationDocumentsFeature.focusDocument(button.dataset.pendingOrganizationDocument);
-    });
-  });
+  bidPendenciesFeature.renderHome();
 
   renderHomeRecentActivities();
 }
@@ -7502,6 +7562,7 @@ function renderDetails() {
   const failures = currentFailures();
   renderMetrics(items);
   renderItems(items);
+  bidPendenciesFeature.renderBid();
   renderFailures(failures);
   renderBidStatusHistory();
   updateBidStatusControls();

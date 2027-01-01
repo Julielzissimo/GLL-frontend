@@ -10,6 +10,7 @@ const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8
 const styles = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
 const classicSource = source
   .replace(/^\uFEFF/, "")
+  .replace(/^import \{ createBidPendenciesFeature \} from "\.\/bid-pendencies\.js";\r?\n/m, "")
   .replace(/^import \{ chooseOrganization, organizationPreferenceKey, readTabOrganization, rememberTabOrganization, organizationFetch, mountOrganizationMenu \} from "\.\/organization-context\.js";\r?\n/m, "")
   .replace(
     /^import \{ createBidFollowupFeature \} from "\.\/bid-followup\.js";\r?\n/m,
@@ -437,6 +438,16 @@ test("troca voluntária de senha atualiza apenas a conta autenticada pelo Auth",
   await assert.rejects(account.updateOwnPassword("SenhaNova123!"), /senha recusada/);
 });
 
+test("pendências ausentes durante a publicação não impedem o carregamento da sessão", async () => {
+  const app = client();
+  const store = vm.runInContext("new SupabaseStore()", app.context);
+  const query = { select() { return this; }, order() { return this; }, async range() { return { error: { code: "PGRST205" } }; } };
+  store.open = async () => ({ from: () => query });
+  assert.equal((await store.getAll("bid_pendencies")).length, 0);
+  query.range = async () => ({ error: { code: "42501", message: "acesso negado" } });
+  await assert.rejects(store.getAll("bid_pendencies"), /acesso negado/);
+});
+
 test("modal de orçamento exibe somente orçamentos ainda não vinculados a edital", () => {
   const app = client();
   const quotations = [{ id: 1 }, { id: 2 }, { id: 3 }];
@@ -552,6 +563,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
+    createBidPendenciesFeature: () => ({ renderHome() {}, renderBid() {}, reset() {} }),
     createBidFollowupFeature: (options = {}) => {
       bidFollowupCalls.onNotificationsChanged = options.onNotificationsChanged;
       return {

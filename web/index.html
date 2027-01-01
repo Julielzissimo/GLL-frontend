@@ -417,8 +417,9 @@
                   <div id="upcomingBidsList" class="timeline-list"></div>
                 </section>
                 <section class="section-band pending-panel">
-                  <div class="panel-heading"><div><h2>Pendências documentais</h2><p>Documentos de editais pendentes e documentos da organização próximos do vencimento.</p></div></div>
+                  <div class="panel-heading"><div><h2>Pendências em aberto</h2><p>Documentos e tarefas ordenados pelo prazo.</p></div></div>
                   <div id="pendingDocumentsList" class="pending-list"></div>
+                  <nav id="homePendencyPagination" class="home-pendency-pagination" aria-label="Paginação das pendências" hidden></nav>
                 </section>
               </div>
 
@@ -654,6 +655,7 @@
           <section id="detailsArea" class="details-area">
             <div class="tabs" role="tablist" aria-label="Detalhes do edital">
               <button id="itemsTabButton" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="itemsPanel">Orçamento</button>
+              <button id="bidPendenciesTabButton" class="tab" type="button" role="tab" aria-selected="false" aria-controls="bidPendenciesPanel">Pendências</button>
               <button id="bidHistoryTabButton" class="tab" type="button" role="tab" aria-selected="false" aria-controls="bidHistoryPanel">Histórico</button>
               <button id="billingTabButton" class="tab hidden" type="button" role="tab" aria-selected="false" aria-controls="billingPanel">Faturamento</button>
               <button id="failuresTabButton" class="tab hidden" type="button" role="tab" aria-selected="false" aria-controls="failuresPanel">Histórico de Falhas</button>
@@ -812,6 +814,29 @@
                 </table>
               </div>
               </div>
+            </div>
+
+            <div id="bidPendenciesPanel" class="tab-panel hidden" role="tabpanel" aria-labelledby="bidPendenciesTabButton">
+              <form id="bidPendencyForm" class="section-band compact-band">
+                <div class="section-title"><h2 id="bidPendencyFormHeading">Nova pendência</h2></div>
+                <div class="form-grid">
+                  <label>Título * <input id="bidPendencyTitle" maxlength="200" required /></label>
+                  <label>Data limite * <input id="bidPendencyDueDate" type="date" required /></label>
+                  <label class="wide full">Descrição * <textarea id="bidPendencyDescription" rows="3" maxlength="4000" required></textarea></label>
+                  <label class="wide full">Responsável (opcional)
+                    <select id="bidPendencyAssignee"><option value="">Sem responsável</option></select>
+                  </label>
+                </div>
+                <p id="bidPendencyError" class="form-error" role="alert"></p>
+                <div class="button-row end">
+                  <button id="bidPendencyCancel" class="quiet-action" type="button" hidden>Cancelar edição</button>
+                  <button id="bidPendencySave" class="primary-action" type="submit">Cadastrar pendência</button>
+                </div>
+              </form>
+              <section class="section-band compact-band" aria-labelledby="bidPendencyListTitle">
+                <div class="section-title"><h2 id="bidPendencyListTitle">Pendências da licitação</h2></div>
+                <div id="bidPendencyList" class="bid-pendency-list"></div>
+              </section>
             </div>
 
             <div id="bidHistoryPanel" class="tab-panel hidden" role="tabpanel" aria-labelledby="bidHistoryTabButton">
@@ -1846,6 +1871,21 @@
       <div class="blocking-loading-spinner" aria-hidden="true"></div>
       <h2 id="blockingLoadingMessage" role="status" aria-live="polite">Processando…</h2>
       <p id="blockingLoadingDescription">Aguarde a conclusão da operação. Não feche nem atualize esta página.</p>
+    </dialog>
+
+    <dialog id="homePendencyDialog" class="quotation-item-modal" aria-labelledby="homePendencyDialogTitle" aria-describedby="homePendencyDialogDescription">
+      <div class="quotation-item-modal-shell">
+        <div class="quotation-item-modal-header">
+          <h2 id="homePendencyDialogTitle"></h2>
+          <button id="homePendencyClose" class="quotation-item-modal-close modal-close-button" type="button" aria-label="Fechar">×</button>
+        </div>
+        <p id="homePendencyDialogDescription" class="home-pendency-description"></p>
+        <p id="homePendencyDialogMeta"></p>
+        <label class="check-line"><input id="homePendencyComplete" type="checkbox" /> Marcar como concluída</label>
+        <div class="button-row end">
+          <button id="homePendencyOpenBid" class="quiet-action" type="button">Abrir licitação</button>
+        </div>
+      </div>
     </dialog>
 
     <div id="toast" class="toast" popover="manual" role="status" aria-live="polite" aria-atomic="true" data-tone="success">

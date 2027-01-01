@@ -18,7 +18,8 @@
     "build-storybook": "storybook build --output-dir storybook-static",
     "serve:web": "python -m http.server 4173 --bind 127.0.0.1 --directory web",
     "serve:homolog": "python -m http.server 4174 --bind 127.0.0.1 --directory dist/homolog",
-    "serve:prod": "python -m http.server 4175 --bind 127.0.0.1 --directory dist/prod"
+    "serve:prod": "python -m http.server 4175 --bind 127.0.0.1 --directory dist/prod",
+    "test:e2e:bid-pendencies": "playwright test --config=playwright.bid-pendencies.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
