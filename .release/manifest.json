@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2026-12-26-invitation-first-access-production",
+  "release_id": "2027-01-01-pacote-melhorias-9-production",
   "environment": "production",
   "target_branch": "main",
   "items": [
@@ -2866,6 +2866,117 @@
       ],
       "frontend_commits": [
         "0bc371330c9584898b261c12deb24f862d7b5b10"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-780",
+      "backend_commits": [],
+      "frontend_commits": [
+        "5382549220117b2e58a6b62ceaa6c947e4dfdae4",
+        "45124874881306d5a2048d54fef707406fd479db",
+        "9e016485f8a1ee1975ffeb4393944136483db882",
+        "8ae499d78ac303d1de7fce37ad6d7e5a9d8efc06"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-783",
+      "backend_commits": [],
+      "frontend_commits": [
+        "7278e372ad87df3209ae2c60f49d1fc61eb5f3da"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-789",
+      "backend_commits": [
+        "d823063c91cb8180c1e42035ca66586cfa231db6"
+      ],
+      "frontend_commits": [
+        "346f0c77edc7aeed29fb49cf120e89b7fa2856ea"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-792",
+      "backend_commits": [],
+      "frontend_commits": [
+        "f65b1d97db2e1a352d0f3ab4d9c1a49bb77569e9",
+        "45124874881306d5a2048d54fef707406fd479db"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-794",
+      "backend_commits": [],
+      "frontend_commits": [
+        "737e48cb7370118699b828b3c026e18aa3003eb4"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-796",
+      "backend_commits": [],
+      "frontend_commits": [
+        "7b8b49969a1aa248894e7d01a85f0b03f5d58a78",
+        "45124874881306d5a2048d54fef707406fd479db"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-798",
+      "backend_commits": [
+        "0b9cdc5250ae7b6a3c9514c83795971c10b0dae1",
+        "d52006053b6b5c8b183dcad4cf817508fdb24e6d",
+        "4ffb30a47417188a8707243f88c0611b8f9e4bd4",
+        "99c4d6e05ae975a304b2fd14ba593a29e2e09ac5",
+        "ca463d1ec5494aa932c64721c9e76ab78af37b8c",
+        "870f96756bca8113afe740710ef2ea184583b279",
+        "097d6971122c5e28dd750297cda37edeeebf7bf5"
+      ],
+      "frontend_commits": [
+        "3e9c0985a84e899899eb58e53b118b807c42c698",
+        "650f531b76ac228c4d4d6877d9b9c2b717844c6d",
+        "4ef3cbb9d6e85d957c0d9280f7c8b7e802db6843",
+        "c5dd5ebbaab6be41fc6a85c7a037fb29791529be",
+        "7daa34f74e279e356e2f74b246d7e3cfeceb3fd7",
+        "0ad73a441ae27dad30a5fd6d051f9206ce1e96a9",
+        "65f109e9be9a9607ce073c32cdedac801b8c7b99",
+        "45124874881306d5a2048d54fef707406fd479db",
+        "9e016485f8a1ee1975ffeb4393944136483db882",
+        "c75bc79cd79fa822c653a6560d2f2ab08ccbb7c1"
+      ],
+      "migrations": [
+        "supabase/migrations/20261230120000_multi_organization_memberships.sql",
+        "supabase/migrations/20261230120100_multi_organization_invitations.sql",
+        "supabase/migrations/20261230120200_multi_organization_broadcasts.sql",
+        "supabase/migrations/20261230120300_multi_organization_chat_notifications.sql"
+      ]
+    },
+    {
+      "id": "ISSUE-803",
+      "backend_commits": [],
+      "frontend_commits": [
+        "d83399ac232f23e4e606c6820906b92ec4a52f6e"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-805",
+      "backend_commits": [],
+      "frontend_commits": [
+        "b7ea99bff047678bbbca5ad88e5c41c3b498cc23",
+        "9e016485f8a1ee1975ffeb4393944136483db882"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-807",
+      "backend_commits": [],
+      "frontend_commits": [
+        "d63912b9344360baf5931d31549eeb1538795262",
+        "c75bc79cd79fa822c653a6560d2f2ab08ccbb7c1"
       ],
       "migrations": []
     }
