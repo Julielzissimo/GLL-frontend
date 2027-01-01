@@ -494,6 +494,55 @@ th.numeric {
   display: none !important;
 }
 
+.auth-bootstrap-view {
+  min-height: 100vh;
+  background: var(--gll-canvas);
+}
+
+.auth-bootstrap-progress {
+  display: block;
+  width: 100%;
+  height: var(--gll-space-1);
+  accent-color: var(--gll-forest);
+}
+
+.auth-bootstrap-view[data-auth-status="error"] {
+  display: grid;
+  place-items: center;
+  padding: var(--gll-space-8);
+}
+
+.auth-bootstrap-failure {
+  display: grid;
+  width: min(100%, 26rem);
+  gap: var(--gll-space-6);
+}
+
+.auth-bootstrap-failure > .form-error {
+  margin: 0;
+}
+
+.app-view.is-bootstrapping .app-main > :not(#appTopbar):not(#appBootstrapPlaceholder) {
+  display: none !important;
+}
+
+.app-bootstrap-placeholder {
+  max-width: 100%;
+  padding: var(--gll-space-8);
+}
+
+.app-bootstrap-placeholder .page-heading {
+  margin-bottom: var(--gll-space-8);
+}
+
+.app-bootstrap-placeholder-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-bootstrap-skeleton {
+  min-height: 140px;
+}
+
 .login-view {
   min-height: 100vh;
   display: grid;
