@@ -279,6 +279,7 @@
             <button id="navHomeButton" class="nav-link active" type="button" title="Visão geral" data-navigation-page="home"><span class="nav-icon" aria-hidden="true" data-gll-icon="layoutDashboard"></span><span class="nav-link-label">Visão geral</span></button>
             <button id="navBidsButton" class="nav-link" type="button" title="Licitações" data-navigation-page="bids"><span class="nav-icon" aria-hidden="true" data-gll-icon="briefcaseBusiness"></span><span class="nav-link-label">Licitações</span></button>
             <button id="navRadarSearchButton" class="nav-link" type="button" title="Radar de Licitações" data-navigation-page="radarSearch"><span class="nav-icon" aria-hidden="true" data-gll-icon="search"></span><span class="nav-link-label">Radar de Licitações</span></button>
+            <button class="nav-link" type="button" title="Fornecedores" data-navigation-page="suppliers"><span class="nav-icon" aria-hidden="true" data-gll-icon="lucideUsers"></span><span class="nav-link-label">Fornecedores</span></button>
             <button id="navQuotationsButton" class="nav-link" type="button" title="Orçamentos" data-navigation-page="quotations"><span class="nav-icon" aria-hidden="true" data-gll-icon="clipboardList"></span><span class="nav-link-label">Orçamentos</span></button>
             <button id="navCashflowButton" class="nav-link hidden" type="button" title="Fluxo de Caixa" data-navigation-page="cashflow"><span class="nav-icon" aria-hidden="true" data-gll-icon="clipboardList"></span><span class="nav-link-label">Fluxo de Caixa</span></button>
           </div>
@@ -1128,6 +1129,7 @@
         </dialog>
       </section>
 
+      <section id="supplierCatalogPage" class="users-page hidden" aria-label="Fornecedores"></section>
       <section id="quotationsPage" class="users-page quotations-page hidden">
         <div class="page-heading">
           <div>
@@ -1275,13 +1277,15 @@
                     <input id="quotationItemModel" />
                   </label>
                   <label>
-                    Marca/Fabricante
+                    Fabricante
                     <input id="quotationItemManufacturer" />
                   </label>
+                  <label>Marca<input id="quotationItemBrand" /></label>
                   <label class="quotation-technical-field">
                     Texto Técnico
                     <textarea id="quotationItemTechnicalText" class="auto-grow-textarea" rows="3"></textarea>
                   </label>
+                  <div class="full-field"><button id="searchSupplierCatalog" class="quiet-action" type="button">Pesquisar no catálogo</button><div id="catalogReferences" class="supplier-links-list" aria-live="polite"></div></div>
                   <div class="quotation-supplier-links-field supplier-links-field">
                     <label for="quotationItemSupplierInput">Link do Fornecedor</label>
                     <div class="supplier-link-entry">

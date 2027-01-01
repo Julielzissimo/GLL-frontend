@@ -9,6 +9,7 @@ const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8")
 const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
 const styles = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
 const classicSource = source
+  .replace(/^import \{ catalogLink, createSupplierCatalog \} from "\.\/supplier-catalog\.js";\r?\n/m, "")
   .replace(/^\uFEFF/, "")
   .replace(/^import \{ createBidPendenciesFeature \} from "\.\/bid-pendencies\.js";\r?\n/m, "")
   .replace(/^import \{ chooseOrganization, organizationPreferenceKey, readTabOrganization, rememberTabOrganization, organizationFetch, mountOrganizationMenu \} from "\.\/organization-context\.js";\r?\n/m, "")
@@ -563,6 +564,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
+    createSupplierCatalog: () => ({ showPage: async () => {}, setQuotation() {}, quotationData: () => ({}) , reset() {} }),
     createBidPendenciesFeature: () => ({ renderHome() {}, renderBid() {}, reset() {} }),
     createBidFollowupFeature: (options = {}) => {
       bidFollowupCalls.onNotificationsChanged = options.onNotificationsChanged;
@@ -1433,12 +1435,12 @@ test("access removal closes the authenticated view", async () => {
   assert.equal(app.appState.bids.length, 0);
 });
 
-test("the removed suppliers page redirects to the overview and does not load supplier data", async () => {
+test("a rota de fornecedores exige sessão e não carrega catálogo no bootstrap", async () => {
   const app = client();
   app.location.search = "?page=fornecedores";
-  assert.equal(app.readNavigationRoute().isKnownPage, false);
-  assert.equal(app.readNavigationRoute().page, "home");
-  assert.equal(app.resolveAuthorizedPage("suppliers"), "home");
+  assert.equal(app.readNavigationRoute().isKnownPage, true);
+  assert.equal(app.readNavigationRoute().page, "suppliers");
+  assert.equal(app.resolveAuthorizedPage("suppliers"), "suppliers");
   const requested = [];
   const getAll = app.store.getAll;
   app.store.getAll = async (table) => { requested.push(table); return getAll(table); };

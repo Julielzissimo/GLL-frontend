@@ -1,3 +1,4 @@
+import { catalogLink, createSupplierCatalog } from "./supplier-catalog.js";
 import { createBidPendenciesFeature } from "./bid-pendencies.js";
 import { createBidFollowupFeature } from "./bid-followup.js";
 import { formatCnpj, isValidCnpj } from "./company-data.js";
@@ -134,6 +135,7 @@ const PAGE_ROUTE_NAMES = {
   cashflow: "fluxo-de-caixa",
   failures: "falhas",
   quotations: "orcamentos",
+  suppliers: "fornecedores",
   commercialProposals: "propostas-comerciais",
   declarations: "declaracoes",
   organizationDocuments: "kit-de-documentos",
@@ -2361,6 +2363,12 @@ class SupabaseStore {
 }
 
 const store = createStore();
+const supplierCatalog = createSupplierCatalog({
+  getClient: () => store instanceof SupabaseStore ? store.open() : null,
+  getOrganization: () => appState.currentOrganizationId,
+  getUserName: () => appState.currentUserName,
+  notify: (message, tone) => showToast(message, tone),
+});
 const bidPendenciesFeature = createBidPendenciesFeature({
   getState: () => appState,
   getStore: () => store,
@@ -4771,6 +4779,7 @@ async function logout() {
 }
 
 function resetAuthenticatedView({ showLogin = true } = {}) {
+  supplierCatalog.reset();
   $("membershipInviteView").classList.add("hidden");
   pendingInvitationAcceptance = null;
   pendingSignupConfirmation = null;
@@ -5094,7 +5103,6 @@ function isCurrentUserAdmin() {
 function resolveAuthorizedPage(page) {
   if (page === "designSystem") return "home";
   if (page === "organizationDocuments" && GLL_CONFIG.organizationDocumentsEnabled !== true) return "home";
-  if (page === "suppliers") return "home";
   if (page === "commercialProposals" && GLL_CONFIG.commercialProposalsEnabled === false) return "home";
   if (page === "cashflow" && !isCurrentUserAdmin()) return "home";
   if (page === "users" && !isCurrentUserAdmin()) return "home";
@@ -5114,6 +5122,7 @@ function breadcrumbItems(page) {
     declarationLibrary: "Biblioteca",
     declarationSettings: "Configurações",
     declarationHistory: "Histórico",
+    suppliers: "Fornecedores",
     companyData: "Dados da Empresa",
     organizationDocuments: "Kit de Documentos",
   };
@@ -6010,6 +6019,7 @@ function writeNavigationRoute(page, mode = "push") {
   if (mode === "none" || !appState.authenticated) return;
   const params = new URLSearchParams(window.location.search);
   params.set("page", PAGE_ROUTE_NAMES[page] || PAGE_ROUTE_NAMES.home);
+  if (page !== "suppliers") { params.delete("fornecedor"); params.delete("produto"); }
   if (["items", "pendencies", "history", "billing", "failures"].includes(page) && appState.currentBidId) {
     params.set("licitacao", appState.currentBidId);
   } else {
@@ -6112,12 +6122,13 @@ function setPage(page, options = {}) {
   const showRadarSearch = page === "radarSearch";
   refs.declarationsPage.classList.toggle("hidden", !showDeclarations);
   refs.commercialProposalsPage.classList.toggle("hidden", !showCommercialProposals);
+  const showSuppliers = page === "suppliers";
   const showQuotations = page === "quotations";
   const showHome = page === "home";
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
-  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
+  refs.bidsPage.classList.toggle("hidden", showSuppliers || showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.cashflowPage.classList.toggle("hidden", !showCashflow);
   refs.radarSearchPage.classList.toggle("hidden", !showRadarSearch);
   refs.usersPage.classList.toggle("hidden", !showUsers);
@@ -6125,6 +6136,8 @@ function setPage(page, options = {}) {
   refs.companyDataPage.classList.toggle("hidden", !showCompanyData);
   refs.organizationDocumentsPage.classList.toggle("hidden", !showOrganizationDocuments);
   refs.quotationsPage.classList.toggle("hidden", !showQuotations);
+  $("supplierCatalogPage").classList.toggle("hidden", !showSuppliers);
+  if (showSuppliers) void supplierCatalog.showPage().catch(error => showToast(error.message, "error"));
   refs.homePage.classList.toggle("hidden", !showHome);
   refs.bidCatalogPage.classList.toggle("hidden", !showCatalog);
   refs.bidForm.classList.toggle("hidden", !showEditor && !showDetail);
@@ -6150,7 +6163,7 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
+  const primaryPage = showSuppliers ? "suppliers" : showOrganizationDocuments ? "organizationDocuments" : showRadarSearch ? "radarSearch" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
   const activeNavigationPage = page === "companyData" ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
@@ -8384,7 +8397,8 @@ function renderQuotationItems() {
         <tr class="selectable${selected}${wonClass}" tabindex="0" data-quotation-item-id="${item.id}">
           <td><strong>${escapeHtml(formatNumber(item.item_number))}</strong></td>
           <td class="numeric">${money(item.minimum_bid)}</td>
-          <td><strong class="table-item-description"${descriptionTooltip}>${escapeHtml(description || "—")}</strong>${item.model ? `<small class="table-secondary">Modelo: ${escapeHtml(item.model)}</small>` : ""}</td>
+          <td><strong class="table-item-description"${descriptionTooltip}>${escapeHtml(description || "—")}</strong>${item.model ? `<small class="table-secondary">Modelo: ${escapeHtml(item.model)}</small>` : ""}
+            ${(item.catalog_references || []).map(ref => `<small class="table-secondary"><a href="${escapeHtml(catalogLink(ref))}" target="_blank" rel="noopener noreferrer">${escapeHtml(ref.supplier_name + " — " + ref.title)}</a></small>`).join("")}</td>
           <td>${escapeHtml(item.manufacturer || "—")}</td>
           <td class="numeric">${money(item.estimated_value)}</td>
           <td class="numeric">${money(item.supplier_cost)}</td>
@@ -8399,9 +8413,9 @@ function renderQuotationItems() {
 
   refs.quotationItemsTableBody.querySelectorAll("[data-quotation-item-id]").forEach((row) => {
     const open = () => loadQuotationItem(Number(row.dataset.quotationItemId));
-    row.addEventListener("click", open);
+    row.addEventListener("click", event => { if (!event.target.closest("a")) open(); });
     row.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
+      if (!event.target.closest("a") && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
         open();
       }
@@ -8458,6 +8472,7 @@ function discardQuotationItemChanges() {
 function quotationItemFormSnapshot() {
   return JSON.stringify([
     refs.quotationItemNumber.value,
+    supplierCatalog.quotationData(),
     refs.quotationItemDescription.value,
     refs.quotationItemModel.value,
     refs.quotationItemManufacturer.value,
@@ -8485,6 +8500,7 @@ function loadQuotationItem(itemId) {
   const item = currentQuotationItems().find((row) => Number(row.id) === Number(itemId));
   if (!item) return;
   appState.currentQuotationItemId = item.id;
+  supplierCatalog.setQuotation(item);
   refs.quotationItemNumber.value = formatNumber(item.item_number);
   refs.quotationItemDescription.value = item.description;
   refs.quotationItemModel.value = item.model;
@@ -8516,6 +8532,7 @@ function loadQuotationItem(itemId) {
 function clearQuotationItemForm(options = {}) {
   appState.currentQuotationItemId = null;
   refs.quotationItemForm.reset();
+  supplierCatalog.setQuotation();
   appState.quotationSupplierLinksDraft = [];
   appState.quotationTechnicalSpecificationsDraft = [];
   renderQuotationItemSuppliers();
@@ -8579,6 +8596,7 @@ async function saveQuotationItem(event) {
         manufacturer: refs.quotationItemManufacturer.value.trim(),
         technical_text: refs.quotationItemTechnicalText.value.trim(),
         supplier_links: [...appState.quotationSupplierLinksDraft],
+        ...supplierCatalog.quotationData(),
         technical_specifications: normalizeTechnicalSpecifications(appState.quotationTechnicalSpecificationsDraft),
         estimated_value: parseDecimal(refs.quotationItemEstimatedValue.value, "Valor Estimado", false),
         supplier_cost: supplierCost,
@@ -9528,6 +9546,9 @@ function normalizeQuotationItemRecord(record) {
   return {
     id: record.id ? Number(record.id) : undefined,
     quotation_id: Number(record.quotation_id),
+    catalog_references: Array.isArray(record.catalog_references) ? record.catalog_references : [],
+    catalog_snapshot: record.catalog_snapshot || null,
+    product_brand: record.product_brand || "",
     item_number: Number(record.item_number || 0),
     description: record.description || "",
     model: record.model || "",
