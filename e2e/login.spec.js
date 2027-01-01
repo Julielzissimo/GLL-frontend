@@ -1,5 +1,6 @@
 import "./login-access-gate.js";
-import { requireSyntheticOrganization, skipWithoutSyntheticFixture, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
+import { requireSyntheticOrganization, selectHomologTestOrganization, skipWithoutSyntheticFixture, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
+import { revokeLoginTestSession, validateLoginTestSessionIdentity } from "./login-session-cleanup.js";
 import { expect, test } from "@playwright/test";
 
 function requiredSetting(name) {
@@ -438,7 +439,7 @@ async function validateRadarSearchPage(page) {
   await expect(page.locator("#usersPage")).toBeVisible();
 }
 
-test("o login de teste acessa somente a organização de teste", async ({ page }) => {
+test("o login de teste acessa somente a organização de teste", async ({ page, request }) => {
   const baseUrl = requiredSetting("GLL_E2E_BASE_URL");
   const email = requiredSetting("GLL_E2E_EMAIL");
   const password = requiredSetting("GLL_E2E_PASSWORD");
@@ -447,8 +448,12 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
   let authenticated = false;
   let loggedOut = false;
   let accessTokenForCleanup = null;
+  let supabaseConfigForCleanup = null;
 
   try {
+    if (expectedEnvironment === "production") {
+      await page.route("**/rest/v1/rpc/select_my_organization", (route) => route.abort());
+    }
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       (environment) => {
@@ -459,6 +464,14 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
       expectedEnvironment,
       { timeout: 30_000 },
     );
+    supabaseConfigForCleanup = await page.evaluate(() => ({
+      supabaseUrl: window.GLL_CONFIG?.supabaseUrl,
+      supabaseAnonKey: window.GLL_CONFIG?.supabaseAnonKey,
+    }));
+    const expectedProject = expectedEnvironment === "production" ? "siqsjxohpcrujobkbshn.supabase.co" : "dwotbzrjcetizyygzoty.supabase.co";
+    if (new URL(supabaseConfigForCleanup.supabaseUrl).hostname !== expectedProject) {
+      throw new Error("O projeto Supabase não corresponde ao ambiente de teste.");
+    }
     await page.locator("#loginEmail").fill(email);
     await page.locator("#loginPassword").fill(password);
 
@@ -482,21 +495,16 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
     if (!authResponse.ok()) throw new Error("O serviço de autenticação recusou o login de teste.");
 
     const authSession = await authResponse.json();
-    if (!authSession.access_token || !authSession.user?.email) {
-      throw new Error("O login não retornou uma sessão autenticada válida.");
-    }
-    if (authSession.user.email.toLocaleLowerCase("pt-BR") !== email.toLocaleLowerCase("pt-BR")) {
-      throw new Error("A sessão autenticada não corresponde à conta de teste configurada.");
-    }
-    authenticated = true;
-    accessTokenForCleanup = authSession.access_token;
+    validateLoginTestSessionIdentity(authSession, email, (token) => {
+      authenticated = true;
+      accessTokenForCleanup = token;
+    });
 
     const selectedOrganizationId = expectedEnvironment === "homolog"
-      ? await requireSyntheticOrganization(page, {
-        supabaseUrl: await page.evaluate(() => window.GLL_CONFIG.supabaseUrl),
-        supabaseAnonKey: await page.evaluate(() => window.GLL_CONFIG.supabaseAnonKey),
-      }, authSession)
-      : null;
+      ? await requireSyntheticOrganization(page, supabaseConfigForCleanup, authSession)
+      : await selectHomologTestOrganization(page, supabaseConfigForCleanup, authSession, {
+        fixture: false, singleMembershipOnly: true,
+      });
 
     if (selectedOrganizationId) {
       await verifyUnauthorizedOrganizationDenied(page, {
@@ -798,29 +806,11 @@ test("o login de teste acessa somente a organização de teste", async ({ page }
     console.log(`Login validado em ${expectedEnvironment}; ${isolationCheck.tablesChecked} tabelas retornaram apenas dados permitidos pela organização.`);
   } finally {
     if (authenticated && !loggedOut && accessTokenForCleanup) {
-      const cleanupConfirmed = await page.evaluate(async (accessToken) => {
-        const config = window.GLL_CONFIG;
-        if (!config?.supabaseUrl || !config?.supabaseAnonKey) return false;
-        const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 8_000);
-        try {
-          const response = await fetch(`${config.supabaseUrl}/auth/v1/logout?scope=local`, {
-            method: "POST",
-            headers: {
-              apikey: config.supabaseAnonKey,
-              Authorization: `Bearer ${accessToken}`,
-            },
-            signal: controller.signal,
-          });
-          return response.ok;
-        } catch {
-          return false;
-        } finally {
-          window.clearTimeout(timeoutId);
-          window.localStorage.clear();
-          window.sessionStorage.clear();
-        }
-      }, accessTokenForCleanup).catch(() => false);
+      const cleanupConfirmed = await revokeLoginTestSession(request, supabaseConfigForCleanup, accessTokenForCleanup);
+      await page.evaluate(() => {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      }).catch(() => {});
       console.log(`Encerramento de segurança no cleanup: ${cleanupConfirmed ? "confirmado" : "não confirmado"}.`);
     }
   }

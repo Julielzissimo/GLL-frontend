@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 // Select an active administrator membership returned by the server.
-export async function selectHomologTestOrganization(page, runtime, session, { fixture = true } = {}) {
+export async function selectHomologTestOrganization(page, runtime, session, { fixture = true, singleMembershipOnly = false } = {}) {
   const memberships = await page.evaluate(async ({ url, key, token }) => {
     const response = await fetch(`${url}/rest/v1/rpc/list_my_organizations`, {
       method: "POST",
@@ -12,6 +12,10 @@ export async function selectHomologTestOrganization(page, runtime, session, { fi
     if (!response.ok) throw new Error("Falha ao listar vínculos de teste.");
     return response.json();
   }, { url: runtime.supabaseUrl, key: runtime.supabaseAnonKey, token: session.access_token });
+  if (singleMembershipOnly && (!Array.isArray(memberships?.organizations)
+    || memberships.organizations.length !== 1 || memberships.organizations[0].role !== "Administrador")) {
+    throw new Error("A conta de produção deve ter um único vínculo de administrador.");
+  }
   const expectedName = process.env.GLL_E2E_TEST_ORGANIZATION_NAME?.trim() || "GLL Teste Multiempresa";
   const matches = Array.isArray(memberships.organizations)
     ? memberships.organizations.filter((org) => org.name === expectedName && org.role === "Administrador" && org.organization_id)
