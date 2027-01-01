@@ -252,11 +252,12 @@
           <button id="closeMobileSidebarButton" class="mobile-nav-close" type="button" aria-label="Fechar menu"><span aria-hidden="true" data-gll-icon="close"></span></button>
         </div>
         <div class="organization-switcher">
-        <button id="workspaceSummary" class="workspace-summary" type="button" aria-label="Selecionar organização" aria-expanded="false" aria-controls="organizationMenu">
+        <div id="workspaceSummary" class="workspace-summary">
           <span id="workspaceInitial" class="workspace-avatar" aria-hidden="true">LS</span>
           <span class="workspace-copy"><small>ESPAÇO DE TRABALHO</small><strong id="workspaceName">LSMS Suprimentos</strong></span>
-          <span class="workspace-chevron" aria-hidden="true" data-gll-icon="chevronDown"></span>
-        </button>
+          <span id="workspaceChevron" class="workspace-chevron" aria-hidden="true" data-gll-icon="chevronDown" hidden></span>
+          <button id="workspaceSwitchButton" class="workspace-switch-button" type="button" aria-label="Selecionar organização" aria-expanded="false" aria-controls="organizationMenu" hidden></button>
+        </div>
         <div id="organizationMenu" class="organization-menu" popover="manual" aria-label="Organizações disponíveis" hidden></div>
         </div>
         <nav class="app-nav" aria-label="Áreas do GLL">

@@ -256,6 +256,8 @@ const refs = {
   appSidebar: $("appSidebar"),
   homeIconButton: $("homeIconButton"),
   workspaceSummary: $("workspaceSummary"),
+  workspaceSwitchButton: $("workspaceSwitchButton"),
+  workspaceChevron: $("workspaceChevron"),
   workspaceInitial: $("workspaceInitial"),
   workspaceName: $("workspaceName"),
   navHomeButton: $("navHomeButton"),
@@ -4764,7 +4766,7 @@ function promptOrganizationSelection(organizations) {
 
 function bindOrganizationSwitcher() {
   organizationMenuClose = mountOrganizationMenu({
-    button: $("workspaceSummary"), menu: $("organizationMenu"),
+    button: refs.workspaceSwitchButton, menu: $("organizationMenu"),
     getOrganizations: () => availableOrganizations,
     getActiveId: () => appState.currentOrganizationId,
     onSelect: (id) => withBlockingLoading(() => switchOrganization(id), "Trocando organização…")(),
@@ -4789,6 +4791,7 @@ async function switchOrganization(id) {
   try {
     const { organizations } = await store.listMyOrganizations();
     availableOrganizations = organizations;
+    updateWorkspaceSummary();
     if (!organizations.some((org) => org.organization_id === id)) throw new Error("O vínculo não está mais disponível.");
     const selected = await store.selectMyOrganization(id);
     store.setOrganization(id);
@@ -4822,9 +4825,13 @@ async function switchOrganization(id) {
 
 function updateWorkspaceSummary() {
   const organizationName = appState.currentOrganizationName || "Organização";
+  const canSwitch = appState.authenticated && availableOrganizations.length > 1;
+  if (!canSwitch) organizationMenuClose?.();
   refs.workspaceName.textContent = organizationName;
   refs.workspaceSummary.title = organizationName;
-  refs.workspaceSummary.setAttribute("aria-label", `Selecionar organização. Atual: ${organizationName}`);
+  refs.workspaceSwitchButton.hidden = !canSwitch;
+  refs.workspaceChevron.hidden = !canSwitch;
+  refs.workspaceSwitchButton.setAttribute("aria-label", `Selecionar organização. Atual: ${organizationName}`);
   refs.workspaceInitial.textContent = organizationInitials(appState.currentOrganizationName);
   truncateWorkspaceName();
 }

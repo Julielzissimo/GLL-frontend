@@ -25,6 +25,42 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await new Promise((done) => server.close(done)); });
 
+test("uma única organização aparece sem controle de seleção", async ({ context }) => {
+  const org = { ...organizations[0], role: "Analista" };
+  await context.route("**/env.js", (route) => route.fulfill({
+    contentType: "text/javascript",
+    body: 'window.GLL_CONFIG={environment:"local",storageSuffix:"test",supabaseUrl:"https://test.supabase.co",supabaseAnonKey:"test",appName:"LiciGestão",sessionIdleTimeoutMinutes:30,sessionMaxLifetimeHours:8};',
+  }));
+  const sdk = await readFile(new URL("./fixtures/mock-multiorg-sdk.js", import.meta.url), "utf8");
+  await context.route("https://cdn.jsdelivr.net/**", (route) => route.fulfill({
+    contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: sdk,
+  }));
+  await context.route("**/mock-api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.split("/").pop();
+    let data = [];
+    if (path === "list_my_organizations") data = { organizations: [org], last_organization_id: null };
+    if (path === "select_my_organization") data = org;
+    if (path === "get_my_organization_profile") data = {
+      auth_user_id: "user-1", email: "test@example.test", name: "Teste", role: org.role,
+      organization_id: org.organization_id, organization: { id: org.organization_id, name: org.name }, auth_access_status: "active",
+    };
+    if (path === "complete-first-access" || path === "password-reset-status") data = { firstAccessRequired: false, mustChangePassword: false };
+    await route.fulfill({ json: { data, error: null } });
+  });
+  const page = await context.newPage();
+  await page.goto(origin + "/index.html");
+  await expect(page.locator("#workspaceName")).toHaveText(org.name);
+  await expect(page.locator("#currentUserRole")).toHaveText("Analista");
+  await expect(page.locator("#workspaceSwitchButton")).toBeHidden();
+  await expect(page.locator("#workspaceChevron")).toBeHidden();
+  await expect(page.getByRole("button", { name: /Selecionar organização/ })).toHaveCount(0);
+  await page.locator("#workspaceSummary").click();
+  await expect(page.locator("#organizationMenu")).toBeHidden();
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#workspaceSwitchButton")).not.toBeFocused();
+});
+
 test("abas mantêm organização e papel independentes", async ({ context }) => {
   let last = organizations[0].organization_id;
   let active = [...organizations];
@@ -74,7 +110,12 @@ test("abas mantêm organização e papel independentes", async ({ context }) => 
   await expect(first.locator("#workspaceName")).toHaveText("Organização A");
   await second.goto(origin + "/index.html");
   await expect(second.locator("#workspaceName")).toHaveText("Organização A");
-  await second.locator("#workspaceSummary").click();
+  await second.locator("#workspaceSwitchButton").focus();
+  await second.keyboard.press("Enter");
+  await expect(second.locator("#organizationMenu")).toBeVisible();
+  await second.keyboard.press("Escape");
+  await expect(second.locator("#organizationMenu")).toBeHidden();
+  await second.locator("#workspaceSwitchButton").click();
   await second.getByRole("button", { name: /Organização B/ }).click();
   await expect(second.locator("#workspaceName")).toHaveText("Organização B");
   await expect(first.locator("#workspaceName")).toHaveText("Organização A");
@@ -87,6 +128,10 @@ test("abas mantêm organização e papel independentes", async ({ context }) => 
   await first.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(first.locator("#workspaceName")).toHaveText("Organização B");
   await expect(second.locator("#workspaceName")).toHaveText("Organização B");
+  await expect(first.locator("#workspaceSwitchButton")).toBeHidden();
+  await expect(first.locator("#workspaceChevron")).toBeHidden();
+  await first.locator("#workspaceSummary").click();
+  await expect(first.locator("#organizationMenu")).toBeHidden();
   expect(requests.some((request) => request.path === "signout")).toBe(false);
   const invited = await context.newPage();
   await invited.goto(origin + "/index.html#gll_membership_invite=test-only");
