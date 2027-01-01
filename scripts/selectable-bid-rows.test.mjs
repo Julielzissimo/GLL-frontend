@@ -8,10 +8,9 @@ const [source, styles] = await Promise.all([
   readFile(new URL("web/styles.css", root), "utf8"),
 ]);
 
-test("itens, documentos e falhas oferecem ação nativa com nome acessível", () => {
+test("itens e falhas oferecem ação nativa com nome acessível", () => {
   for (const [renderer, action, label] of [
     ["renderItems", "item", "Selecionar item"],
-    ["renderDocuments", "document", "Selecionar documento"],
     ["renderFailures", "failure", "Selecionar falha"],
   ]) {
     const start = source.indexOf(`function ${renderer}(`);
@@ -35,7 +34,7 @@ test("a atualização da lista devolve o foco à ação substituta do mesmo regi
   assert.match(source, /function preserveSelectableRowActionFocus\(tbody, renderRows\)/);
   assert.match(source, /action\.dataset\.selectableRowAction === actionType && action\.dataset\.rowId === rowId/);
   assert.match(source, /replacement\?\.focus\(\{ preventScroll: true \}\)/);
-  for (const renderer of ["renderItems", "renderDocuments", "renderFailures"]) {
+  for (const renderer of ["renderItems", "renderFailures"]) {
     const start = source.indexOf(`function ${renderer}(`);
     const end = source.indexOf("\nfunction ", start + 1);
     const body = source.slice(start, end === -1 ? source.length : end);

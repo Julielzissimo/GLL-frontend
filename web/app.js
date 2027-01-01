@@ -128,7 +128,6 @@ const PAGE_ROUTE_NAMES = {
   radarSearch: "radar-de-licitacoes",
   edit: "nova-licitacao",
   items: "itens",
-  documents: "documentos",
   pendencies: "pendencias",
   history: "historico",
   billing: "faturamento",
@@ -145,7 +144,10 @@ const PAGE_ROUTE_NAMES = {
   userProfile: "perfil",
   companyData: "configuracoes/dados-da-empresa",
 };
-const ROUTE_PAGE_NAMES = Object.fromEntries(Object.entries(PAGE_ROUTE_NAMES).map(([page, route]) => [route, page]));
+const ROUTE_PAGE_NAMES = {
+  ...Object.fromEntries(Object.entries(PAGE_ROUTE_NAMES).map(([page, route]) => [route, page])),
+  documentos: "documents",
+};
 
 const AUTH_STATUS = Object.freeze({
   INITIALIZING: "initializing",
@@ -173,7 +175,6 @@ const appState = {
   originalBidId: null,
   selectedBidQuotationId: null,
   currentItemId: null,
-  currentDocumentId: null,
   currentFailureId: null,
   currentQuotationId: null,
   bidQuotationCreating: false,
@@ -442,7 +443,6 @@ const refs = {
   metricTotalProfit: $("metricTotalProfit"),
   metricTotalProfitMargin: $("metricTotalProfitMargin"),
   itemsTabButton: $("itemsTabButton"),
-  documentsTabButton: $("documentsTabButton"),
   bidHistoryTabButton: $("bidHistoryTabButton"),
   billingTabButton: $("billingTabButton"),
   failuresTabButton: $("failuresTabButton"),
@@ -455,7 +455,6 @@ const refs = {
   bidQuotationSummaryDescription: $("bidQuotationSummaryDescription"),
   changeBidQuotationButton: $("changeBidQuotationButton"),
   bidQuotationEditorHost: $("bidQuotationEditorHost"),
-  documentsPanel: $("documentsPanel"),
   bidHistoryPanel: $("bidHistoryPanel"),
   bidHistoryExportButton: $("bidHistoryExportButton"),
   bidHistoryExportIcon: $("bidHistoryExportIcon"),
@@ -489,15 +488,6 @@ const refs = {
   itemsTableBody: $("itemsTableBody"),
   itemWonHeader: $("itemWonHeader"),
   downloadBidItemsButton: $("downloadBidItemsButton"),
-  documentForm: $("documentForm"),
-  documentType: $("documentType"),
-  hasDocument: $("hasDocument"),
-  documentDescription: $("documentDescription"),
-  selectedDocumentLabel: $("selectedDocumentLabel"),
-  documentFormError: $("documentFormError"),
-  deleteDocumentButton: $("deleteDocumentButton"),
-  clearDocumentButton: $("clearDocumentButton"),
-  documentsTableBody: $("documentsTableBody"),
   failureForm: $("failureForm"),
   failureType: $("failureType"),
   failureDescription: $("failureDescription"),
@@ -1601,8 +1591,12 @@ class SupabaseStore {
         const { data, error } = await client.from(tableName).select("*").order("id").range(offset, offset + batchSize - 1);
         assertSupabase(error);
         rows.push(...(data || []));
-        if (!data || data.length < batchSize) return rows;
+        if (!data || data.length < batchSize) break;
       }
+      if (!rows.length) return rows;
+      const { data: labels, error } = await client.rpc("list_assigned_pendency_bid_labels");
+      assertSupabase(error);
+      return rows.map((row) => ({ ...row, bid_label: labels?.[row.id] || null }));
     }
     const query = client.from(tableName).select("*");
     const { data, error } = ["bids", "quotations"].includes(tableName) ? await query.is("deleted_at", null) : await query;
@@ -2377,7 +2371,10 @@ const bidPendenciesFeature = createBidPendenciesFeature({
   toast: (message, tone) => showToast(message, tone),
   onChanged: (change) => {
     if (change.type === "delete") appState.bidPendencies = appState.bidPendencies.filter((row) => row.id !== change.id);
-    else appState.bidPendencies = [...appState.bidPendencies.filter((row) => row.id !== change.task.id), change.task];
+    else {
+      const previous = appState.bidPendencies.find((row) => row.id === change.task.id);
+      appState.bidPendencies = [...appState.bidPendencies.filter((row) => row.id !== change.task.id), { ...previous, ...change.task }];
+    }
     renderBids();
     renderDetails();
   },
@@ -3720,9 +3717,6 @@ function bindEvents() {
   refs.clearItemButton.addEventListener("click", clearItemForm);
   refs.deleteItemButton.addEventListener("click", withBlockingLoading(deleteCurrentItem, "Excluindo item…"));
   refs.downloadBidItemsButton.addEventListener("click", downloadCurrentBidItemsCsv);
-  refs.documentForm.addEventListener("submit", withBlockingLoading(saveDocument, "Salvando documento…"));
-  refs.clearDocumentButton.addEventListener("click", clearDocumentForm);
-  refs.deleteDocumentButton.addEventListener("click", withBlockingLoading(deleteCurrentDocument, "Excluindo documento…"));
   refs.failureForm.addEventListener("submit", withBlockingLoading(saveFailure, "Salvando registro de falha…"));
   refs.clearFailureButton.addEventListener("click", clearFailureForm);
   refs.deleteFailureButton.addEventListener("click", withBlockingLoading(deleteCurrentFailure, "Excluindo registro de falha…"));
@@ -3799,7 +3793,6 @@ function bindEvents() {
   refs.userSearchInput.addEventListener("input", renderUsers);
   refs.userRoleFilter.addEventListener("change", renderUsers);
   refs.itemsTabButton.addEventListener("click", () => setPage("items"));
-  refs.documentsTabButton.addEventListener("click", () => setPage("documents"));
   $("bidPendenciesTabButton").addEventListener("click", () => setPage("pendencies"));
   refs.bidHistoryTabButton.addEventListener("click", () => setPage("history"));
   refs.billingTabButton.addEventListener("click", () => setPage("billing"));
@@ -4989,7 +4982,7 @@ function navigationNotifications() {
     ...pendingDocuments.map(({ document, bid }) => ({
       id: `document:${document.id}`,
       bidId: bid.id,
-      page: "documents",
+      page: "items",
       icon: "fileText",
       title: `Documento pendente · ${document.document_type || "Documento"}`,
       description: bidDisplayNumber(bid),
@@ -5044,14 +5037,13 @@ function handleNotificationClick(event) {
     return;
   }
   const bidId = button.dataset.notificationBid;
-  const page = button.dataset.notificationPage;
   const messageId = button.dataset.notificationMessage;
   setNotificationsMenuOpen(false);
   loadBid(bidId);
   if (messageId) {
     setPage("items");
     bidFollowupFeature.open(messageId);
-  } else if (page === "documents") setPage("documents");
+  } else setPage("items");
 }
 
 async function clearAllNotifications() {
@@ -5113,7 +5105,6 @@ function breadcrumbItems(page) {
   const home = { label: "Visão geral", page: "home" };
   const pageLabels = {
     items: "Itens",
-    documents: "Documentos",
     pendencies: "Pendências",
     billing: "Faturamento",
     cashflow: "Fluxo de Caixa",
@@ -5125,7 +5116,7 @@ function breadcrumbItems(page) {
     organizationDocuments: "Kit de Documentos",
   };
 
-  if (["items", "documents", "pendencies", "billing", "failures"].includes(page)) {
+  if (["items", "pendencies", "billing", "failures"].includes(page)) {
     if (compact) return [{ label: "Licitações", page: "bids" }, { label: pageLabels[page] }];
     const number = bidDisplayNumber(currentBid());
     return [
@@ -5388,7 +5379,7 @@ const LIVE_RESOURCE_TABLES = new Set([
   "quotations", "quotation_items", "app_users", "app_user_invitations", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
   "bid_item_deliveries", "bid_item_invoices",
 ]);
-const BID_DETAIL_PAGES = new Set(["items", "documents", "pendencies", "billing", "failures", "edit"]);
+const BID_DETAIL_PAGES = new Set(["items", "pendencies", "billing", "failures", "edit"]);
 const BID_LIST_PAGES = new Set(["home", "bids"]);
 let sessionEpoch = 0;
 let dataRequest = 0;
@@ -5452,7 +5443,6 @@ function selectedDataSignature(data) {
   return JSON.stringify([
     data.bids.find((row) => row.id === appState.currentBidId),
     data.items.find((row) => Number(row.id) === Number(appState.currentItemId)),
-    data.documents.find((row) => Number(row.id) === Number(appState.currentDocumentId)),
     data.failureHistory.find((row) => Number(row.id) === Number(appState.currentFailureId)),
     data.quotations.find((row) => Number(row.id) === Number(appState.currentQuotationId)),
     data.quotationItems.find((row) => Number(row.id) === Number(appState.currentQuotationItemId)),
@@ -6018,7 +6008,7 @@ function writeNavigationRoute(page, mode = "push") {
   if (mode === "none" || !appState.authenticated) return;
   const params = new URLSearchParams(window.location.search);
   params.set("page", PAGE_ROUTE_NAMES[page] || PAGE_ROUTE_NAMES.home);
-  if (["items", "documents", "pendencies", "history", "billing", "failures"].includes(page) && appState.currentBidId) {
+  if (["items", "pendencies", "history", "billing", "failures"].includes(page) && appState.currentBidId) {
     params.set("licitacao", appState.currentBidId);
   } else {
     params.delete("licitacao");
@@ -6057,6 +6047,7 @@ function applyNavigationRoute(options = {}) {
     if (!bid) routeIsValid = false;
     else {
       loadBid(bid.id, { history: "none" });
+      if (route.page === "documents") routePage = "items";
       if (route.page === "billing" && !shouldShowBilling(bid)) routePage = "items";
     }
   } else if (route.page === "quotations" && route.quotationId) {
@@ -6080,9 +6071,10 @@ function applyNavigationRoute(options = {}) {
 }
 
 function setPage(page, options = {}) {
-  const detailPages = ["items", "documents", "pendencies", "history", "billing", "failures"];
+  const detailPages = ["items", "pendencies", "history", "billing", "failures"];
   const declarationPages = ["declarations", "declarationLibrary", "declarationSettings", "declarationHistory"];
   page = resolveAuthorizedPage(page);
+  if (page === "documents") page = appState.currentBidId ? "items" : "home";
   if (detailPages.includes(page) && !appState.currentBidId) {
     page = "home";
   }
@@ -6138,7 +6130,6 @@ function setPage(page, options = {}) {
   refs.metricsSection.classList.toggle("hidden", page !== "items");
   refs.detailsArea.classList.toggle("hidden", !showDetail);
   refs.itemsPanel.classList.toggle("hidden", page !== "items");
-  refs.documentsPanel.classList.toggle("hidden", page !== "documents");
   $("bidPendenciesPanel").classList.toggle("hidden", page !== "pendencies");
   $("bidPendenciesTabButton").classList.toggle("active", page === "pendencies");
   $("bidPendenciesTabButton").setAttribute("aria-selected", String(page === "pendencies"));
@@ -6148,10 +6139,8 @@ function setPage(page, options = {}) {
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
   refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showRadarSearch || showCashflow);
   refs.itemsTabButton.classList.toggle("active", page === "items");
-  refs.documentsTabButton.classList.toggle("active", page === "documents");
   refs.bidHistoryTabButton.classList.toggle("active", page === "history");
   refs.itemsTabButton.setAttribute("aria-selected", String(page === "items"));
-  refs.documentsTabButton.setAttribute("aria-selected", String(page === "documents"));
   refs.bidHistoryTabButton.setAttribute("aria-selected", String(page === "history"));
   refs.billingTabButton.classList.toggle("active", page === "billing");
   refs.billingTabButton.setAttribute("aria-selected", String(page === "billing"));
@@ -6613,7 +6602,7 @@ function updateBidWorkspaceHeader() {
   refs.currentBidAgency.textContent = bid?.buyer_agency || "Preencha os dados para cadastrar um novo edital.";
   bidFollowupFeature.updateAvailability(Boolean(
     bid && appState.authenticated && store.requiresAuthenticationBeforeData
-      && ["items", "documents", "pendencies", "history", "billing", "failures"].includes(appState.activePage),
+      && ["items", "pendencies", "history", "billing", "failures"].includes(appState.activePage),
   ));
 }
 
@@ -6983,7 +6972,6 @@ function loadBid(bidId, options = {}) {
   renderPublicSessionLink();
   refs.bidFormError.textContent = "";
   clearItemForm();
-  clearDocumentForm();
   clearFailureForm();
   renderBids();
   renderDetails();
@@ -7242,7 +7230,6 @@ function clearBidForm(options = {}) {
   updateBidStatusControls();
   refs.bidFormError.textContent = "";
   clearItemForm();
-  clearDocumentForm();
   clearFailureForm();
   renderBids();
   renderDetails();
@@ -7570,11 +7557,9 @@ async function deleteCurrentBid(bidId) {
 
 function renderDetails() {
   const items = currentItems();
-  const documents = currentDocuments();
   const failures = currentFailures();
   renderMetrics(items);
   renderItems(items);
-  renderDocuments(documents);
   bidPendenciesFeature.renderBid();
   renderFailures(failures);
   renderBidStatusHistory();
@@ -7596,9 +7581,6 @@ function renderDetails() {
   refs.deleteBidButton.disabled = !hasBid || readOnly;
   refs.itemForm.querySelectorAll("input, select, textarea, button").forEach((el) => {
     if (!["clearItemButton", "downloadBidItemsButton"].includes(el.id)) el.disabled = !hasBid || readOnly;
-  });
-  refs.documentForm.querySelectorAll("input, textarea, button").forEach((el) => {
-    if (el.id !== "clearDocumentButton") el.disabled = !hasBid || readOnly;
   });
   refs.failureForm.querySelectorAll("input, textarea, button").forEach((el) => {
     if (el.id !== "clearFailureButton") el.disabled = !hasBid || readOnly;
@@ -7925,96 +7907,6 @@ async function deleteCurrentItem() {
   showToast("Item excluído.");
 }
 
-function renderDocuments(documents) {
-  if (!documents.length) {
-    refs.documentsTableBody.innerHTML = `<tr><td colspan="3">Nenhum documento cadastrado.</td></tr>`;
-    return;
-  }
-  preserveSelectableRowActionFocus(refs.documentsTableBody, () => {
-    refs.documentsTableBody.innerHTML = documents
-      .map((documentRow) => {
-        const selected = Number(documentRow.id) === Number(appState.currentDocumentId) ? " selected" : "";
-        const warning = documentRow.has_document ? "" : " warning-row";
-        return `
-          <tr class="selectable${selected}${warning}" data-document-id="${documentRow.id}">
-            <td><button class="selectable-row-action" type="button" data-selectable-row-action="document" data-row-id="${documentRow.id}" aria-label="Selecionar documento ${escapeHtml(documentRow.document_type || "sem tipo")}">${escapeHtml(documentRow.document_type || "")}</button></td>
-            <td>${escapeHtml(documentRow.description || "")}</td>
-            <td>${documentRow.has_document ? "Sim" : "Não"}</td>
-          </tr>
-        `;
-      })
-      .join("");
-  });
-
-  refs.documentsTableBody.querySelectorAll("[data-document-id]").forEach((row) => {
-    row.addEventListener("click", () => loadDocument(Number(row.dataset.documentId)));
-  });
-}
-
-function loadDocument(documentId) {
-  const documentRow = currentDocuments().find((row) => Number(row.id) === Number(documentId));
-  if (!documentRow) return;
-  appState.currentDocumentId = documentRow.id;
-  refs.documentType.value = documentRow.document_type || "";
-  refs.hasDocument.checked = Boolean(documentRow.has_document);
-  refs.documentDescription.value = documentRow.description || "";
-  refs.selectedDocumentLabel.textContent = documentRow.document_type || "Documento";
-  refs.documentFormError.textContent = "";
-  renderDocuments(currentDocuments());
-}
-
-function clearDocumentForm() {
-  appState.currentDocumentId = null;
-  refs.documentForm.reset();
-  refs.hasDocument.checked = false;
-  refs.selectedDocumentLabel.textContent = "Novo documento";
-  refs.documentFormError.textContent = "";
-  renderDocuments(currentDocuments());
-}
-
-async function saveDocument(event) {
-  event.preventDefault();
-  refs.documentFormError.textContent = "";
-  if (guardCurrentBidReadOnly(refs.documentFormError)) return;
-  if (!appState.currentBidId) {
-    refs.documentFormError.textContent = "Salve ou selecione um edital antes de cadastrar documentos.";
-    return;
-  }
-  try {
-    const data = collectDocumentData();
-    await store.saveDocument(appState.currentBidId, data, appState.currentDocumentId);
-    await reloadData();
-    clearDocumentForm();
-    loadBid(appState.currentBidId);
-    showToast("Documento salvo.");
-  } catch (error) {
-    refs.documentFormError.textContent = error.message;
-  }
-}
-
-function collectDocumentData() {
-  const documentType = refs.documentType.value.trim();
-  if (!documentType) throw new Error("Preencha o Tipo de Documento.");
-  return {
-    document_type: documentType,
-    description: refs.documentDescription.value.trim(),
-    has_document: refs.hasDocument.checked ? 1 : 0,
-  };
-}
-
-async function deleteCurrentDocument() {
-  if (guardCurrentBidReadOnly(refs.documentFormError)) return;
-  if (!appState.currentDocumentId) {
-    showToast("Selecione um documento.");
-    return;
-  }
-  if (!confirm("Excluir o documento selecionado?")) return;
-  await store.deleteDocument(appState.currentDocumentId);
-  await reloadData();
-  clearDocumentForm();
-  loadBid(appState.currentBidId);
-  showToast("Documento excluído.");
-}
 
 function renderFailures(failures) {
   if (!failures.length) {
@@ -9138,10 +9030,6 @@ function currentItems() {
   return appState.items.filter((item) => item.bid_id === appState.currentBidId);
 }
 
-function currentDocuments() {
-  if (!appState.currentBidId) return [];
-  return appState.documents.filter((documentRow) => documentRow.bid_id === appState.currentBidId);
-}
 
 function currentFailures() {
   if (!appState.currentBidId) return [];

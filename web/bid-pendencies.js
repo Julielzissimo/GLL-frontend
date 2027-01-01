@@ -21,7 +21,7 @@ export function buildHomePendencies(state) {
     });
   }
   for (const task of state.bidPendencies || []) {
-    if (!task.completed) entries.push({
+    if (!task.completed && (bids.has(task.bid_id) || task.bid_label)) entries.push({
       type: "task", id: task.id, title: task.title, date: task.due_date,
       task, bid: bids.get(task.bid_id),
     });
@@ -129,7 +129,7 @@ export function createBidPendenciesFeature({ getState, getStore, escapeHtml, bid
       } else {
         label = entry.type === "task" ? "Tarefa" : "Documento";
         detail = (entry.date ? formatPendencyDate(entry.date) : "Sem prazo informado")
-          + (entry.bid ? " · " + bidDisplayNumber(entry.bid) : "");
+          + (entry.bid ? " · " + bidDisplayNumber(entry.bid) : entry.task?.bid_label ? " · " + entry.task.bid_label : "");
         if (entry.type === "task" && entry.date < todayDate()) tone = " critical";
       }
       return '<button class="pending-item home-pendency-item" type="button" data-home-pendency-type="' +
@@ -247,12 +247,13 @@ export function createBidPendenciesFeature({ getState, getStore, escapeHtml, bid
       focusOrganizationDocument(id);
     } else if (type === "document" && entry.bid) {
       loadBid(entry.bid.id);
-      navigate("documents");
+      navigate("items");
     } else if (type === "task") {
       dialogTaskId = id;
       element("homePendencyDialogTitle").textContent = entry.title;
       element("homePendencyDialogDescription").textContent = entry.task.description;
-      element("homePendencyDialogMeta").textContent = "Prazo: " + formatPendencyDate(entry.date) + " · " + memberName(entry.task.assigned_to);
+      element("homePendencyDialogMeta").textContent = "Prazo: " + formatPendencyDate(entry.date) + " · " + memberName(entry.task.assigned_to)
+        + " · Licitação " + (entry.bid ? bidDisplayNumber(entry.bid) : entry.task.bid_label);
       element("homePendencyOpenBid").hidden = !entry.bid;
       element("homePendencyOpenBid").dataset.bidId = entry.bid?.id || "";
       dialogComplete.checked = Boolean(entry.task.completed);
