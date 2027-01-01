@@ -64,6 +64,7 @@ export function mountOrganizationMenu({ button, menu, getOrganizations, getActiv
     if (focus) button.focus();
   };
   const open = () => {
+    if (getOrganizations().length < 2) return;
     menu.replaceChildren();
     const heading = document.createElement("div");
     heading.className = "organization-menu-heading";

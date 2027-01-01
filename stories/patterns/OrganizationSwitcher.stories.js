@@ -2,6 +2,17 @@ import { mountOrganizationMenu } from "../../web/organization-context.js";
 
 export default { title: "Patterns/Organization Switcher", tags: ["autodocs"] };
 
+export const SingleOrganization = {
+  render() {
+    const root = document.createElement("div");
+    root.className = "workspace-summary";
+    root.style.maxWidth = "258px";
+    root.innerHTML = `<span class="workspace-avatar" aria-hidden="true">OA</span>
+      <span class="workspace-copy"><small>ESPAÇO DE TRABALHO</small><strong>Organização A</strong></span>`;
+    return root;
+  },
+};
+
 export const MultipleOrganizations = {
   render() {
     const root = document.createElement("div");
