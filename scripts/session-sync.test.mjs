@@ -446,6 +446,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   const elements = new Map();
   const listeners = new Map();
   const timers = new Map();
+  const authCallbacks = [];
   const bidFollowupCalls = { incomingMessages: [], notificationRefreshes: [], notificationRows: [], onNotificationsChanged: null };
   const toastCalls = [];
   const intervalDelays = [];
@@ -496,7 +497,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     removeEventListener: (name) => listeners.delete(name),
   };
   const context = vm.createContext({
-    console, URL, URLSearchParams, Intl, Date, Headers, Request, formatCnpj, isValidCnpj, ...organizationContext,
+    console, URL, URLSearchParams, Intl, Date, Headers, Request, ...organizationContext,
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
@@ -523,7 +524,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   });
   vm.runInContext(application, context);
   element("notificationsMenu").classList.add("hidden");
-  const api = vm.runInContext(`({ store, appState, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile })`, context);
+  const api = vm.runInContext(`({ store, appState, authState, AUTH_STATUS, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, main, initializeAuthStateListener, showAuthBootstrap, showAuthBootstrapError, showLoginView, showAppDataBootstrap, showAppDataBootstrapError, retryAppDataBootstrap, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile, waitForAppData: () => pendingAppDataBootstrap, waitForSessionRestore: () => pendingSessionRestore?.promise || Promise.resolve() })`, context);
   api.setActiveModal = (modal) => { activeModal = modal; };
   api.runTimers = () => {
     const callbacks = [...timers.values()];
@@ -551,6 +552,10 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
       }),
     },
     auth: {
+      onAuthStateChange: (callback) => {
+        authCallbacks.push(callback);
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
       getSession: async () => ({ data: { session: auth.session }, error: null }),
       signOut: async ({ scope }) => { assert.equal(scope, "local"); auth.session = null; return { error: null }; },
     },
@@ -581,7 +586,12 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     },
     removeChannel: async (channel) => db.channels.delete(channel),
   };
-  return { ...api, db, auth, context, elements, element, timers, listeners, location, history, toastCalls,
+  api.rawRestoreSession = api.restoreSession;
+  api.restoreSession = async (...args) => {
+    await api.rawRestoreSession(...args);
+    await api.waitForAppData();
+  };
+  return { ...api, db, auth, authCallbacks, context, elements, element, timers, listeners, location, history, toastCalls,
     intervalDelays,
     flush: async () => {
       const pending = [...timers.values()]; timers.clear();
@@ -787,13 +797,13 @@ test("creator tag uses the current profile name before the stored creator snapsh
 
 test("creator cards show the edited display name after profile data reloads", async () => {
   const db = backend();
-  db.users = [{ ...user, auth_user_id: "creator-id", name: "Nome antigo", display_name: "Nome antigo", role: "Administrador", organization_id: "org-1" }];
+  db.users.push({ ...user, auth_user_id: "creator-id", name: "Nome antigo", display_name: "Nome antigo", role: "Administrador", organization_id: "org-1" });
   db.tables.bids[0].created_by = "creator-id";
   db.tables.bids[0].created_by_name = "Nome antigo";
   const app = client(db);
   await app.restoreSession();
 
-  db.users[0].display_name = "Nome atualizado";
+  db.users[1].display_name = "Nome atualizado";
   await app.reloadData();
 
   assert.match(app.creatorTagMarkup(app.appState.bids[0]), /Criado por.*Nome atualizado/s);
