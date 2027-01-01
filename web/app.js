@@ -1443,7 +1443,8 @@ class SupabaseStore {
     const org = chooseOrganization(organizations, tabId, last_organization_id)
       || (organizations.length ? await promptOrganizationSelection(organizations) : null);
     if (!org) return null;
-    const selected = await withAuthBootstrapTimeout(this.selectMyOrganization(org.organization_id));
+    const selected = organizations.length === 1 ? org
+      : await withAuthBootstrapTimeout(this.selectMyOrganization(org.organization_id));
     this.setOrganization(selected.organization_id);
     const profile = await withAuthBootstrapTimeout(this.getOrganizationProfile());
     if (profile?.auth_user_id !== authUser.id || profile.organization_id !== selected.organization_id) {

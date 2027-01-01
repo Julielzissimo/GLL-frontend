@@ -1,5 +1,5 @@
 import "./login-access-gate.js";
-import { requireSyntheticOrganization, skipWithoutSyntheticFixture, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
+import { requireSyntheticOrganization, selectHomologTestOrganization, skipWithoutSyntheticFixture, verifyUnauthorizedOrganizationDenied } from "./organization-test-scope.js";
 import { expect, test } from "@playwright/test";
 import {
   revokeLoginTestSession,
@@ -628,6 +628,9 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
   let supabaseConfigForCleanup = null;
 
   try {
+    if (expectedEnvironment === "production") {
+      await page.route("**/rest/v1/rpc/select_my_organization", (route) => route.abort());
+    }
     await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       (environment) => {
@@ -642,6 +645,10 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
       supabaseUrl: window.GLL_CONFIG?.supabaseUrl,
       supabaseAnonKey: window.GLL_CONFIG?.supabaseAnonKey,
     }));
+    const expectedProject = expectedEnvironment === "production" ? "siqsjxohpcrujobkbshn.supabase.co" : "dwotbzrjcetizyygzoty.supabase.co";
+    if (new URL(supabaseConfigForCleanup.supabaseUrl).hostname !== expectedProject) {
+      throw new Error("O projeto Supabase não corresponde ao ambiente de teste.");
+    }
     await page.locator("#loginEmail").fill(email);
     await page.locator("#loginPassword").fill(password);
 
@@ -671,11 +678,10 @@ test("o login de teste acessa somente a organização de teste", async ({ page, 
     });
 
     const selectedOrganizationId = expectedEnvironment === "homolog"
-      ? await requireSyntheticOrganization(page, {
-        supabaseUrl: await page.evaluate(() => window.GLL_CONFIG.supabaseUrl),
-        supabaseAnonKey: await page.evaluate(() => window.GLL_CONFIG.supabaseAnonKey),
-      }, authSession)
-      : null;
+      ? await requireSyntheticOrganization(page, supabaseConfigForCleanup, authSession)
+      : await selectHomologTestOrganization(page, supabaseConfigForCleanup, authSession, {
+        fixture: false, singleMembershipOnly: true,
+      });
 
     if (selectedOrganizationId) {
       await verifyUnauthorizedOrganizationDenied(page, {
