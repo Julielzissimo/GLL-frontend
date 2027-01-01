@@ -18,7 +18,7 @@ test("uses the prototype navigation groups, Lucide icons and existing GLL palett
   assert.match(html, /data-navigation-page="commercialProposals"[^>]*>[\s\S]*?Propostas comerciais/);
   assert.match(html, /data-navigation-page="declarations"[^>]*>[\s\S]*?Declarações/);
   assert.doesNotMatch(html, /id="navDesignSystemButton"|data-navigation-page="designSystem"/);
-  assert.doesNotMatch(html, /id="navSuppliersButton"|id="suppliersPage"|data-navigation-page="suppliers"/);
+  assert.match(html, /data-navigation-page="suppliers"/);
   assert.doesNotMatch(html, /id="supplierModal"|id="supplierProductModal"/);
   assert.doesNotMatch(story, /active === "suppliers"/);
   assert.doesNotMatch(html, /navDocumentsButton|documentsNavigationItems|Gerar Documentos/);

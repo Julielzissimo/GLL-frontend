@@ -10232,3 +10232,20 @@ button.history-row:hover {
 
 .dashboard-grid { grid-auto-rows: 1fr; }
 
+
+.catalog-columns {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 3fr);
+  gap: var(--gll-space-4);
+}
+.catalog-list-button { display: block; width: 100%; text-align: left; margin-bottom: var(--gll-space-2); }
+.catalog-list-button[aria-pressed="true"] { background: var(--gll-selection-bg); }
+.catalog-product {
+  border: 1px solid var(--gll-line);
+  border-radius: var(--gll-radius-md);
+  padding: var(--gll-space-4);
+  margin-block: var(--gll-space-3);
+  overflow-wrap: anywhere;
+}
+.catalog-highlight { outline: 2px solid var(--gll-focus); }
+@media (max-width: 768px) { .catalog-columns { grid-template-columns: minmax(0, 1fr); } }
