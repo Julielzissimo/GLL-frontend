@@ -3864,6 +3864,20 @@
         "1cae8f5bd6c017b14c726ae6394f38a7bf3567c8"
       ],
       "migrations": []
+    },
+    {
+      "id": "ISSUE-817",
+      "backend_commits": [
+        "797d5f98cb72cc5ec62f1933c9ddc121249a1e3e"
+      ],
+      "frontend_commits": [
+        "63f7040046142c5e322b97e0d281247df1191dc2",
+        "a3f085ad1b51f3f9473fb24faf58f96c033a6062",
+        "727d8af755e35bf69d821ddedb3aca96244d938d"
+      ],
+      "migrations": [
+        "supabase/migrations/20270101191305_bid_pendencies.sql"
+      ]
     }
   ]
 }
