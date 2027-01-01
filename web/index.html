@@ -654,7 +654,6 @@
           <section id="detailsArea" class="details-area">
             <div class="tabs" role="tablist" aria-label="Detalhes do edital">
               <button id="itemsTabButton" class="tab active" type="button" role="tab" aria-selected="true" aria-controls="itemsPanel">Orçamento</button>
-              <button id="documentsTabButton" class="tab" type="button" role="tab" aria-selected="false" aria-controls="documentsPanel">Documentações</button>
               <button id="bidHistoryTabButton" class="tab" type="button" role="tab" aria-selected="false" aria-controls="bidHistoryPanel">Histórico</button>
               <button id="billingTabButton" class="tab hidden" type="button" role="tab" aria-selected="false" aria-controls="billingPanel">Faturamento</button>
               <button id="failuresTabButton" class="tab hidden" type="button" role="tab" aria-selected="false" aria-controls="failuresPanel">Histórico de Falhas</button>
@@ -812,48 +811,6 @@
                   <tbody id="itemsTableBody"></tbody>
                 </table>
               </div>
-              </div>
-            </div>
-
-            <div id="documentsPanel" class="tab-panel hidden" role="tabpanel" aria-labelledby="documentsTabButton">
-              <form id="documentForm" class="section-band compact-band">
-                <div class="section-title">
-                  <h2>Checklist de Documentações</h2>
-                  <span id="selectedDocumentLabel">Novo documento</span>
-                </div>
-                <div class="form-grid">
-                  <label>
-                    Tipo de Documento *
-                    <input id="documentType" required />
-                  </label>
-                  <label class="check-line inline">
-                    <input id="hasDocument" type="checkbox" />
-                    Possui documento
-                  </label>
-                  <label class="wide full">
-                    Descrição
-                    <textarea id="documentDescription" rows="3"></textarea>
-                  </label>
-                </div>
-                <p id="documentFormError" class="form-error" role="alert"></p>
-                <div class="button-row end">
-                  <button id="deleteDocumentButton" class="danger-action" type="button">Excluir Documento</button>
-                  <button id="clearDocumentButton" class="quiet-action" type="button">Limpar Documento</button>
-                  <button class="primary-action" type="submit">Salvar Documento</button>
-                </div>
-              </form>
-
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tipo</th>
-                      <th>Descrição</th>
-                      <th>Possui?</th>
-                    </tr>
-                  </thead>
-                  <tbody id="documentsTableBody"></tbody>
-                </table>
               </div>
             </div>
 

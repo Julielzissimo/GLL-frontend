@@ -728,10 +728,10 @@ test("navigation writes readable URLs without discarding unrelated parameters", 
   app.appState.authenticated = true;
   app.location.search = "?origem=email";
   app.appState.currentBidId = "PE 12/2026";
-  app.writeNavigationRoute("documents");
-  assert.equal(app.location.search, "?origem=email&page=documentos&licitacao=PE+12%2F2026");
+  app.writeNavigationRoute("items");
+  assert.equal(app.location.search, "?origem=email&page=itens&licitacao=PE+12%2F2026");
   const route = app.readNavigationRoute();
-  assert.equal(route.page, "documents");
+  assert.equal(route.page, "items");
   assert.equal(route.bidId, "PE 12/2026");
   assert.equal(route.quotationId, null);
   app.location.search = "?page=configuracoes";
@@ -742,6 +742,30 @@ test("navigation writes readable URLs without discarding unrelated parameters", 
   const removedDashboardRoute = app.readNavigationRoute();
   assert.equal(removedDashboardRoute.page, "home");
   assert.equal(removedDashboardRoute.isKnownPage, false);
+});
+
+test("links antigos de Documentações abrem o orçamento do edital e atualizam a URL", () => {
+  const app = client();
+  app.appState.authenticated = true;
+  app.appState.bids = [{ id: "PE 12/2026" }];
+  app.location.search = "?origem=email&page=documentos&licitacao=PE+12%2F2026";
+  vm.runInContext(`
+    loadBid = (id) => { appState.currentBidId = id; };
+    setPage = (page) => { appState.activePage = page; };
+    applyNavigationRoute();
+  `, app.context);
+  assert.equal(app.appState.activePage, "items");
+  assert.equal(app.location.search, "?origem=email&page=itens&licitacao=PE+12%2F2026");
+});
+
+test("notificações antigas de documentos abrem a licitação sem apontar para a aba removida", () => {
+  const app = client();
+  app.appState.bids = [{ id: "bid-1", edital_number: "8/2026" }];
+  app.appState.documents = [{ id: 11, bid_id: "bid-1", document_type: "Certidão", has_document: false }];
+  const notification = app.navigationNotifications()[0];
+  assert.equal(notification.id, "document:11");
+  assert.equal(notification.page, "items");
+  assert.equal(notification.bidId, "bid-1");
 });
 
 test("the removed Design System route returns every profile to the home page", () => {
