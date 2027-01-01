@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com; img-src 'self' data: blob: https://*.supabase.co https://*.r2.cloudflarestorage.com; frame-src 'self' blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests" />
-    <title>GLL Web</title>
-    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=20261007" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png?v=20261007" />
-    <link rel="shortcut icon" href="./assets/favicon.ico?v=20261007" />
+    <title>LiciGestão</title>
+    <link rel="shortcut icon" href="./assets/favicon.ico?v=20261230" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png?v=20261230" />
+    <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg?v=20261230" sizes="any" />
     <link rel="stylesheet" href="./design-system/tokens.css" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./finance.css" />
@@ -15,9 +15,18 @@
     <link rel="stylesheet" href="./design-system/prototype-theme.css" />
   </head>
   <body>
-    <main id="loginView" class="login-view">
+    <main id="authBootstrapView" class="auth-bootstrap-view" data-auth-status="initializing" aria-busy="true">
+      <progress id="authBootstrapProgress" class="auth-bootstrap-progress" aria-label="Verificando sessão"></progress>
+      <section id="authBootstrapFailure" class="auth-bootstrap-failure hidden" aria-label="Falha ao verificar sessão">
+        <p id="authBootstrapError" class="form-error hidden" role="alert"></p>
+        <button id="retryAuthBootstrapButton" class="primary-action full-action hidden" type="button">Tentar novamente</button>
+        <button id="signOutUnavailableAccess" class="quiet-action full-action hidden" type="button">Sair da conta</button>
+      </section>
+    </main>
+
+    <main id="loginView" class="login-view hidden">
       <section class="login-brand" aria-label="Apresentação do sistema">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1 id="loginTitle">Gerenciador de Licitações Locais</h1>
         <p>Cadastre, acompanhe e prepare suas propostas comerciais em um só lugar.</p>
         <ul class="login-features" aria-label="Principais recursos">
@@ -46,7 +55,7 @@
           </span>
         </div>
         <p id="loginError" class="form-error" role="status" aria-live="polite"></p>
-        <button class="primary-action full-action" type="submit">Entrar</button>
+        <button id="loginSubmitButton" class="primary-action full-action" type="submit"><span id="loginSubmitSpinner" class="ds-spinner hidden" aria-hidden="true"></span><span id="loginSubmitLabel">Entrar</span></button>
         <button id="resendSignupFromLoginButton" class="quiet-action full-action hidden" type="button">Reenviar confirmação de e-mail</button>
         <p id="loginHint" class="login-hint hidden">Modo local: demo@gll.local / gll-demo-local</p>
         <button id="showOrganizationSignupButton" class="quiet-action full-action" type="button">Criar conta</button>
@@ -55,7 +64,7 @@
 
     <main id="signupConfirmationView" class="login-view hidden">
       <section class="login-brand" aria-label="Confirmação de e-mail da LiciGestão">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Confirme seu e-mail</h1>
         <p>Confirme o endereço para liberar o acesso à sua organização.</p>
       </section>
@@ -71,8 +80,8 @@
     </main>
 
     <main id="organizationSignupView" class="login-view hidden">
-      <section class="login-brand" aria-label="Criação de conta no GLL">
-        <span class="brand-mark">GLL</span>
+      <section class="login-brand" aria-label="Criação de conta no LiciGestão">
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Comece a usar o GLL</h1>
         <p>Crie sua conta e organize o acesso da sua empresa.</p>
       </section>
@@ -131,9 +140,22 @@
       </div>
     </dialog>
 
+    <main id="membershipInviteView" class="login-view hidden">
+      <section class="login-brand">
+        <h1>Acesso à organização</h1>
+        <p>Confirme o convite usando sua conta autenticada.</p>
+      </section>
+      <section class="login-panel login-form" aria-labelledby="membershipInviteTitle">
+        <h2 id="membershipInviteTitle">Aceitar convite</h2>
+        <p>Ao aceitar, a organização ficará disponível no seu espaço de trabalho.</p>
+        <p id="membershipInviteError" class="form-error" role="alert"></p>
+        <button id="acceptMembershipInvite" class="primary-action full-action" type="button">Aceitar convite</button>
+        <button id="cancelMembershipInvite" class="quiet-action full-action" type="button">Cancelar</button>
+      </section>
+    </main>
     <main id="invitationAcceptView" class="login-view hidden">
-      <section class="login-brand" aria-label="Aceitação do convite GLL">
-        <span class="brand-mark">GLL</span>
+      <section class="login-brand" aria-label="Aceitação do convite LiciGestão">
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Aceite seu convite</h1>
         <p>Confirme o convite para configurar seu acesso ao sistema.</p>
       </section>
@@ -149,7 +171,7 @@
 
     <main id="passwordResetView" class="login-view hidden">
       <section class="login-brand" aria-label="Primeiro acesso ao sistema">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Proteja seu acesso</h1>
         <p>Esta é a primeira entrada com uma senha provisória. Defina uma senha pessoal para continuar.</p>
       </section>
@@ -186,7 +208,7 @@
 
     <main id="firstAccessView" class="login-view hidden">
       <section class="login-brand" aria-label="Configuração do primeiro acesso">
-        <span class="brand-mark">GLL</span>
+        <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1>Configure seu acesso ao GLL</h1>
         <p>Preencha seus dados e crie sua senha para acessar o sistema.</p>
       </section>
@@ -233,15 +255,19 @@
       <aside id="appSidebar" class="app-sidebar" aria-label="Navegação principal">
         <div class="app-brand-row">
           <button id="homeIconButton" class="app-logo" type="button" aria-label="Ir para a visão geral">
-            <img class="app-logo-image app-logo-image--full" src="./assets/gll-brand.svg" alt="" aria-hidden="true" />
-            <img class="app-logo-image app-logo-image--mark" src="./assets/gll-mark.svg" alt="" aria-hidden="true" />
+            <img class="app-logo-image app-logo-image--full" src="./assets/gll-brand.svg?v=20261230" alt="" aria-hidden="true" />
+            <img class="app-logo-image app-logo-image--mark" src="./assets/gll-mark.svg?v=20261230" alt="" aria-hidden="true" />
           </button>
           <button id="closeMobileSidebarButton" class="mobile-nav-close" type="button" aria-label="Fechar menu"><span aria-hidden="true" data-gll-icon="close"></span></button>
         </div>
-        <div id="workspaceSummary" class="workspace-summary" aria-label="Espaço de trabalho">
+        <div class="organization-switcher">
+        <div id="workspaceSummary" class="workspace-summary">
           <span id="workspaceInitial" class="workspace-avatar" aria-hidden="true">LS</span>
           <span class="workspace-copy"><small>ESPAÇO DE TRABALHO</small><strong id="workspaceName">LSMS Suprimentos</strong></span>
-          <span class="workspace-chevron" aria-hidden="true" data-gll-icon="chevronDown"></span>
+          <span id="workspaceChevron" class="workspace-chevron" aria-hidden="true" data-gll-icon="chevronDown" hidden></span>
+          <button id="workspaceSwitchButton" class="workspace-switch-button" type="button" aria-label="Selecionar organização" aria-expanded="false" aria-controls="organizationMenu" hidden></button>
+        </div>
+        <div id="organizationMenu" class="organization-menu" popover="manual" aria-label="Organizações disponíveis" hidden></div>
         </div>
         <nav class="app-nav" aria-label="Áreas do GLL">
           <div class="nav-section">
@@ -260,7 +286,6 @@
           </div>
           <div class="nav-section">
             <span class="nav-section-label">ADMINISTRAÇÃO</span>
-            <button id="navSuppliersButton" class="nav-link" type="button" title="Fornecedores" data-navigation-page="suppliers"><span class="nav-icon" aria-hidden="true" data-gll-icon="package"></span><span class="nav-link-label">Fornecedores</span></button>
             <button id="navUsersButton" class="nav-link" type="button" title="Usuários" data-navigation-page="users"><span class="nav-icon" aria-hidden="true" data-gll-icon="lucideUsers"></span><span class="nav-link-label">Usuários</span></button>
             <div id="settingsNavigationGroup" class="nav-group">
               <button id="navSettingsButton" class="nav-link nav-group-toggle" type="button" title="Configurações" aria-expanded="false" aria-controls="settingsNavigationItems">
@@ -273,7 +298,6 @@
                 </div>
               </div>
             </div>
-            <button id="navDesignSystemButton" class="nav-link" type="button" title="Design System" data-navigation-page="designSystem"><span class="nav-icon" aria-hidden="true" data-gll-icon="bookOpen"></span><span class="nav-link-label">Design System</span></button>
           </div>
         </nav>
         <div class="sidebar-footer">
@@ -289,7 +313,7 @@
       <button id="mobileNavigationScrim" class="mobile-navigation-scrim" type="button" aria-label="Fechar menu" hidden></button>
 
       <div class="app-main">
-        <header class="topbar">
+        <header id="appTopbar" class="topbar">
           <div class="topbar-location">
             <button
               id="menuToggleButton"
@@ -328,6 +352,23 @@
             </div>
           </div>
         </header>
+
+        <section id="appBootstrapPlaceholder" class="content app-bootstrap-placeholder hidden" role="status" aria-live="polite" aria-busy="true">
+          <div id="appBootstrapSkeleton">
+            <div class="page-heading">
+              <div>
+                <h1>Carregando seus dados</h1>
+                <p>A página solicitada aparecerá assim que os dados estiverem prontos.</p>
+              </div>
+            </div>
+            <div class="dashboard-grid app-bootstrap-placeholder-grid" aria-hidden="true">
+              <section class="section-band"><div class="ds-skeleton app-bootstrap-skeleton"><span></span><span></span><span></span></div></section>
+              <section class="section-band"><div class="ds-skeleton app-bootstrap-skeleton"><span></span><span></span><span></span></div></section>
+            </div>
+          </div>
+          <p id="appBootstrapError" class="form-error hidden" role="alert">Não foi possível carregar os dados do espaço de trabalho. Verifique a conexão e tente novamente.</p>
+          <button id="retryAppBootstrapButton" class="primary-action full-action hidden" type="button">Tentar novamente</button>
+        </section>
 
         <section id="bidsPage" class="workspace">
           <div id="sidebarPanel" class="hidden" aria-hidden="true"></div>
@@ -1579,94 +1620,6 @@
           </form>
         </dialog>
 
-      <section id="suppliersPage" class="users-page suppliers-page hidden">
-        <div class="page-heading suppliers-heading"><div><h1>Fornecedores</h1><p>Cadastre e gerencie seus fornecedores e seus produtos.</p></div><button id="newSupplierButton" class="primary-action" type="button">＋ Novo fornecedor</button></div>
-        <div class="supplier-global-filters" aria-label="Filtros de fornecedores">
-          <label class="supplier-search-field"><span aria-hidden="true">⌕</span><input id="supplierSearch" type="search" aria-label="Buscar fornecedor, produto ou tag" placeholder="Buscar fornecedor, produto ou tag..." /></label>
-          <label class="supplier-select-field"><span aria-hidden="true">◇</span><select id="supplierTagFilter" aria-label="Filtrar fornecedores por tag"><option value="">Todas as tags</option></select></label>
-          <label class="supplier-select-field"><span aria-hidden="true">⇅</span><select id="supplierSort" aria-label="Ordenar fornecedores"><option value="name">Ordenar por nome</option><option value="products-desc">Mais produtos</option><option value="products-asc">Menos produtos</option></select></label>
-        </div>
-
-        <div class="suppliers-workspace">
-          <aside class="supplier-list-panel" aria-label="Fornecedores cadastrados">
-            <div class="supplier-list-heading"><h2>Fornecedores cadastrados</h2><span id="supplierCount" role="status"></span></div>
-            <div id="suppliersList" class="supplier-list"></div>
-          </aside>
-
-          <section id="supplierDetail" class="supplier-detail-panel" aria-live="polite">
-            <div id="supplierEmptyDetail" class="empty-state supplier-detail-empty">Cadastre ou selecione um fornecedor para visualizar seus produtos.</div>
-            <div id="supplierDetailContent" class="hidden">
-              <div class="supplier-profile">
-                <div id="supplierDetailAvatar" class="supplier-avatar large" aria-hidden="true"></div>
-                <div class="supplier-profile-copy">
-                  <h2 id="supplierDetailName"></h2>
-                  <p id="supplierDetailSubtitle">Fornecedor cadastrado</p>
-                  <div id="supplierContactLinks" class="supplier-contact-links"></div>
-                </div>
-                <button id="editSupplierButton" class="quiet-action supplier-edit-action" type="button">✎ Editar fornecedor</button>
-              </div>
-              <div class="supplier-meta-row">
-                <div class="supplier-tags-block"><strong>Tags do fornecedor</strong><div id="supplierDetailTags" class="supplier-detail-tags"></div></div>
-                <div class="supplier-product-total"><span aria-hidden="true">◇</span><div><small>Total de produtos</small><strong id="supplierProductTotal">0</strong></div></div>
-              </div>
-              <section class="supplier-products-section">
-                <div class="supplier-products-heading"><h2>Produtos do fornecedor</h2><button id="newSupplierProductButton" class="primary-action" type="button">＋ Novo produto</button></div>
-                <div class="supplier-product-filters">
-                  <label class="supplier-search-field"><span aria-hidden="true">⌕</span><input id="supplierProductSearch" type="search" aria-label="Buscar produto" placeholder="Buscar produto..." /></label>
-                  <label class="supplier-select-field"><span aria-hidden="true">◇</span><select id="supplierProductTagFilter" aria-label="Filtrar produtos por tag"><option value="">Todas as tags</option></select></label>
-                </div>
-                <div class="supplier-products-table-wrap">
-                  <table class="supplier-products-table"><thead><tr><th>Produto</th><th>Tags</th><th>Preço médio</th><th>Ações</th></tr></thead><tbody id="supplierProductsTableBody"></tbody></table>
-                </div>
-                <p id="supplierProductsStatus" class="supplier-products-status" role="status"></p>
-              </section>
-            </div>
-          </section>
-        </div>
-
-        <dialog id="supplierModal" class="quotation-item-modal supplier-modal" aria-labelledby="supplierFormTitle">
-          <div class="quotation-item-modal-shell">
-            <div class="quotation-item-modal-header"><div><h2 id="supplierFormTitle">Novo fornecedor</h2></div><button id="closeSupplierModalButton" class="quotation-item-modal-close modal-close-button" type="button" aria-label="Fechar modal"><span data-gll-icon="close" aria-hidden="true"></span></button></div>
-            <form id="supplierForm" class="quotation-item-modal-form">
-              <input id="supplierId" type="hidden" />
-              <div class="form-grid">
-                <label>Nome do fornecedor *<input id="supplierName" required maxlength="200" /></label>
-                <label>Site<input id="supplierWebsite" type="url" placeholder="https://www.exemplo.com.br" /></label>
-                <label>Contato<input id="supplierContact" maxlength="300" placeholder="Telefone, e-mail ou pessoa de contato" /></label>
-                <label>Tags de produtos<textarea id="supplierTags" rows="3" aria-describedby="supplierTagsHint" placeholder="papelaria, informática, limpeza"></textarea><small id="supplierTagsHint">Separe as tags por vírgulas ou quebras de linha.</small></label>
-              </div>
-              <p id="supplierMessage" class="form-error" role="status" aria-live="polite"></p>
-              <div class="button-row end"><button id="cancelSupplierButton" class="quiet-action" type="button">Cancelar</button><button class="primary-action" type="submit">Salvar fornecedor</button></div>
-            </form>
-          </div>
-        </dialog>
-
-        <dialog id="supplierProductModal" class="quotation-item-modal" aria-labelledby="supplierProductModalTitle">
-          <div class="quotation-item-modal-shell">
-            <div class="quotation-item-modal-header"><div><h2 id="supplierProductModalTitle">Cadastrar produto</h2></div><button id="closeSupplierProductModalButton" class="quotation-item-modal-close modal-close-button" type="button" aria-label="Fechar modal"><span data-gll-icon="close" aria-hidden="true"></span></button></div>
-            <form id="supplierProductForm" class="quotation-item-modal-form">
-              <input id="supplierProductId" type="hidden" />
-              <div class="form-grid supplier-product-form-grid">
-                <label>Produto *<input id="supplierProductName" required maxlength="240" /></label>
-                <label>SKU<input id="supplierProductSku" maxlength="120" /></label>
-                <label>Modelo<input id="supplierProductModel" maxlength="200" /></label>
-                <label>Fabricante<input id="supplierProductManufacturer" maxlength="200" /></label>
-                <label>Tags<textarea id="supplierProductTags" rows="2" placeholder="eletrônicos, notebook, escritório"></textarea></label>
-                <label>Preço médio<input id="supplierProductAveragePrice" inputmode="decimal" placeholder="R$ 0,00" /></label>
-                <label class="supplier-product-technical-text">Cadastro técnico<textarea id="supplierProductTechnicalText" class="auto-grow-textarea" rows="4" placeholder="Descreva as características técnicas do produto"></textarea></label>
-              </div>
-              <details id="supplierProductSpecificationsSection" class="quotation-technical-specifications" open>
-                <summary><span><strong>Especificações técnicas</strong><small>Cadastre requisitos e valores oferecidos, como no item de orçamento.</small></span></summary>
-                <div id="supplierProductSpecificationsList" class="quotation-specifications-list"></div>
-                <button id="addSupplierProductSpecificationButton" class="quotation-add-specification" type="button">＋ Adicionar especificação</button>
-              </details>
-              <p id="supplierProductFormError" class="form-error" role="alert"></p>
-              <div class="button-row end"><button id="deleteSupplierProductButton" class="danger-action hidden" type="button">Excluir produto</button><button id="clearSupplierProductButton" class="quiet-action" type="button">Limpar</button><button class="primary-action" type="submit">Cadastrar</button></div>
-            </form>
-          </div>
-        </dialog>
-      </section>
-
       <section id="declarationsPage" class="users-page declarations-page hidden" aria-labelledby="declarationsTitle">
         <div class="page-heading declarations-heading">
           <div><h1 id="declarationsTitle">Declarações</h1><p>Componha declarações no papel timbrado da organização e gere PDFs reutilizáveis.</p></div>
@@ -1827,18 +1780,6 @@
         </form>
       </section>
 
-      <section id="designSystemPage" class="users-page design-system-page hidden" aria-labelledby="designSystemTitle">
-        <div class="page-heading">
-          <div>
-            
-            <h1 id="designSystemTitle">Design System</h1>
-            <p>Catálogo oficial da identidade visual e dos componentes reutilizáveis do GLL.</p>
-          </div>
-          <button id="backToHomeFromDesignSystemButton" class="quiet-action" type="button">← Voltar para Visão geral</button>
-        </div>
-        <div id="designSystemCatalog"></div>
-      </section>
-
       <section id="organizationDocumentsPage" class="users-page organization-documents-page hidden" aria-labelledby="organizationDocumentsTitle">
         <div id="organizationDocumentsRoot"></div>
       </section>
@@ -1943,6 +1884,14 @@
       </div>
     </dialog>
 
+    <dialog id="organizationChoiceDialog" class="quotation-item-discard-modal" aria-labelledby="organizationChoiceTitle">
+      <div class="quotation-item-discard-content">
+        <h2 id="organizationChoiceTitle">Escolha uma organização</h2>
+        <p>Selecione a organização para esta aba.</p>
+        <div id="organizationChoiceList" class="organization-choice-list"></div>
+        <button id="cancelOrganizationChoice" class="quiet-action" type="button">Cancelar</button>
+      </div>
+    </dialog>
     <dialog id="blockingLoadingModal" class="blocking-loading-modal" aria-labelledby="blockingLoadingMessage" aria-describedby="blockingLoadingDescription" aria-modal="true" tabindex="-1">
       <div class="blocking-loading-spinner" aria-hidden="true"></div>
       <h2 id="blockingLoadingMessage" role="status" aria-live="polite">Processando…</h2>

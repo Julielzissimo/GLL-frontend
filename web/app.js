@@ -1,6 +1,8 @@
-﻿import { createBidFollowupFeature } from "./bid-followup.js";
+import { createBidFollowupFeature } from "./bid-followup.js";
 const STATUS_OPTIONS = ["Em Analise", "Aguard. Disputa", "Descartada", "Aprovada", "Em Fornecimento", "Faturado", "Desclassificado", "Disputada"];
 import { formatCnpj, isValidCnpj } from "./company-data.js";
+import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "./download-button.js";
+import { chooseOrganization, organizationPreferenceKey, readTabOrganization, rememberTabOrganization, organizationFetch, mountOrganizationMenu } from "./organization-context.js";
 
 const storageBucket = globalThis.window?.GLLFileStorage?.storageBucket || ((client, bucket) => client.storage.from(bucket));
 const WON_ITEM_STATUSES = ["Aprovada", "Em Fornecimento", "Faturado", "Desclassificado", "Disputada"];
@@ -63,9 +65,7 @@ const DEFAULT_GLL_CONFIG = {
   authRedirectUrl: "",
   sessionIdleTimeoutMinutes: 30,
   sessionMaxLifetimeHours: 8,
-  suppliersEnabled: true,
   commercialProposalsEnabled: true,
-  designSystemEnabled: true,
   radarDetailsFallbackEnabled: false,
   radarDocumentsFallbackEnabled: false,
   organizationDocumentsEnabled: true,
@@ -133,7 +133,6 @@ const PAGE_ROUTE_NAMES = {
   failures: "falhas",
   quotations: "orcamentos",
   commercialProposals: "propostas-comerciais",
-  suppliers: "fornecedores",
   declarations: "declaracoes",
   organizationDocuments: "kit-de-documentos",
   declarationLibrary: "declaracoes/biblioteca",
@@ -142,9 +141,19 @@ const PAGE_ROUTE_NAMES = {
   users: "usuarios",
   userProfile: "perfil",
   companyData: "configuracoes/dados-da-empresa",
-  designSystem: "configuracoes/design-system",
 };
 const ROUTE_PAGE_NAMES = Object.fromEntries(Object.entries(PAGE_ROUTE_NAMES).map(([page, route]) => [route, page]));
+
+const AUTH_STATUS = Object.freeze({
+  INITIALIZING: "initializing",
+  AUTHENTICATED: "authenticated",
+  UNAUTHENTICATED: "unauthenticated",
+  REFRESHING: "refreshing",
+  ERROR: "error",
+});
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 20_000;
+const APP_DATA_BOOTSTRAP_TIMEOUT_MS = 30_000;
+const authState = { status: AUTH_STATUS.INITIALIZING, accessVerified: false };
 
 const appState = {
   authenticated: false,
@@ -175,9 +184,6 @@ const appState = {
   supplierLinksDraft: [],
   quotationSupplierLinksDraft: [],
   quotationTechnicalSpecificationsDraft: [],
-  supplierProductSpecificationsDraft: [],
-  currentSupplierId: null,
-  currentSupplierProductId: null,
   sidebarCollapsed: false,
   appNavigationCollapsed: false,
   settingsNavigationExpanded: false,
@@ -191,8 +197,6 @@ const appState = {
   quotationItems: [],
   users: [],
   userInvitations: [],
-  suppliers: [],
-  supplierProducts: [],
   dismissedNotificationIds: [],
   organizationDocumentNotifications: [],
   organizationDocumentPendencies: [],
@@ -203,6 +207,16 @@ let bidAttachmentUploadPromise = null;
 const $ = (id) => document.getElementById(id);
 
 const refs = {
+  appTopbar: $("appTopbar"),
+  retryAppBootstrapButton: $("retryAppBootstrapButton"),
+  appBootstrapError: $("appBootstrapError"),
+  appBootstrapSkeleton: $("appBootstrapSkeleton"),
+  appBootstrapPlaceholder: $("appBootstrapPlaceholder"),
+  retryAuthBootstrapButton: $("retryAuthBootstrapButton"),
+  authBootstrapError: $("authBootstrapError"),
+  authBootstrapFailure: $("authBootstrapFailure"),
+  authBootstrapProgress: $("authBootstrapProgress"),
+  authBootstrapView: $("authBootstrapView"),
   loginView: $("loginView"),
   signupConfirmationView: $("signupConfirmationView"),
   signupConfirmationEmail: $("signupConfirmationEmail"),
@@ -263,19 +277,19 @@ const refs = {
   appSidebar: $("appSidebar"),
   homeIconButton: $("homeIconButton"),
   workspaceSummary: $("workspaceSummary"),
+  workspaceSwitchButton: $("workspaceSwitchButton"),
+  workspaceChevron: $("workspaceChevron"),
   workspaceInitial: $("workspaceInitial"),
   workspaceName: $("workspaceName"),
   navHomeButton: $("navHomeButton"),
   navBidsButton: $("navBidsButton"),
   navQuotationsButton: $("navQuotationsButton"),
   navCommercialProposalsButton: $("navCommercialProposalsButton"),
-  navSuppliersButton: $("navSuppliersButton"),
   navDeclarationsButton: $("navDeclarationsButton"),
   navOrganizationDocumentsButton: $("navOrganizationDocumentsButton"),
   navUsersButton: $("navUsersButton"),
   navSettingsButton: $("navSettingsButton"),
   settingsNavigationItems: $("settingsNavigationItems"),
-  navDesignSystemButton: $("navDesignSystemButton"),
   menuToggleButton: $("menuToggleButton"),
   closeMobileSidebarButton: $("closeMobileSidebarButton"),
   mobileNavigationScrim: $("mobileNavigationScrim"),
@@ -367,42 +381,9 @@ const refs = {
   cancelUserAccessButton: $("cancelUserAccessButton"),
   companyDataPage: $("companyDataPage"),
   organizationDocumentsPage: $("organizationDocumentsPage"),
-  designSystemPage: $("designSystemPage"),
-  designSystemCatalog: $("designSystemCatalog"),
-  suppliersPage: $("suppliersPage"),
   declarationsPage: $("declarationsPage"),
   commercialProposalsPage: $("commercialProposalsPage"),
   cashflowPage: $("cashflowPage"),
-  suppliersList: $("suppliersList"),
-  supplierTagFilter: $("supplierTagFilter"),
-  supplierSort: $("supplierSort"),
-  supplierDetailContent: $("supplierDetailContent"),
-  supplierEmptyDetail: $("supplierEmptyDetail"),
-  supplierDetailAvatar: $("supplierDetailAvatar"),
-  supplierDetailName: $("supplierDetailName"),
-  supplierDetailSubtitle: $("supplierDetailSubtitle"),
-  supplierContactLinks: $("supplierContactLinks"),
-  supplierDetailTags: $("supplierDetailTags"),
-  supplierProductTotal: $("supplierProductTotal"),
-  supplierProductSearch: $("supplierProductSearch"),
-  supplierProductTagFilter: $("supplierProductTagFilter"),
-  supplierProductsTableBody: $("supplierProductsTableBody"),
-  supplierProductsStatus: $("supplierProductsStatus"),
-  supplierModal: $("supplierModal"),
-  supplierProductModal: $("supplierProductModal"),
-  supplierProductForm: $("supplierProductForm"),
-  supplierProductModalTitle: $("supplierProductModalTitle"),
-  supplierProductName: $("supplierProductName"),
-  supplierProductSku: $("supplierProductSku"),
-  supplierProductModel: $("supplierProductModel"),
-  supplierProductManufacturer: $("supplierProductManufacturer"),
-  supplierProductTags: $("supplierProductTags"),
-  supplierProductAveragePrice: $("supplierProductAveragePrice"),
-  supplierProductTechnicalText: $("supplierProductTechnicalText"),
-  supplierProductSpecificationsSection: $("supplierProductSpecificationsSection"),
-  supplierProductSpecificationsList: $("supplierProductSpecificationsList"),
-  supplierProductFormError: $("supplierProductFormError"),
-  deleteSupplierProductButton: $("deleteSupplierProductButton"),
   logoutButton: $("logoutButton"),
   logoutConfirmModal: $("logoutConfirmModal"),
   filterForm: $("filterForm"),
@@ -612,7 +593,15 @@ let userProfileReturnPage = "home";
 let userProfileReturnFocusTarget = null;
 let pendingSessionRestore = null;
 let pendingInvitationAcceptance = null;
+let pendingMembershipToken = null;
+let authSubscription = null;
+let authEventSequence = 0;
+let authBootstrapAttempt = 0;
+let appBootstrapAttempt = 0;
 let authFlowInProgress = false;
+let authPerformanceMeasurementSequence = 0;
+let applicationShellConfigured = false;
+let pendingAppDataBootstrap = Promise.resolve();
 let profilePhotoState = {
   image: null,
   objectUrl: "",
@@ -642,7 +631,7 @@ async function loadSupabaseClientFactory() {
 
 function assertSupabase(error) {
   if (!error) return;
-  throw new Error(error.message || "Erro ao acessar o Supabase.");
+  throw Object.assign(new Error(error.message || "Erro ao acessar o Supabase."), { code: error.code });
 }
 
 async function invokeSupabaseFunction(client, functionName, body = {}) {
@@ -1249,50 +1238,6 @@ class IndexedDbStore {
     await this.tx("failure_history", "readwrite", (failures) => failures.delete(Number(failureId)));
   }
 
-  async saveSupplier(record, id) {
-    const existing = id ? (await this.getAll("suppliers")).find((supplier) => Number(supplier.id) === Number(id)) : null;
-    const data = {
-      ...existing,
-      ...record,
-      organization_id: existing?.organization_id || appState.currentOrganizationId,
-      created_at: existing?.created_at || timestampNow(),
-      updated_at: timestampNow(),
-    };
-    if (id) data.id = Number(id);
-    let savedId;
-    await this.tx("suppliers", "readwrite", (suppliers) => {
-      const request = suppliers.put(data);
-      request.onsuccess = () => { savedId = request.result; };
-    });
-    return Number(savedId);
-  }
-
-  async saveSupplierProduct(supplierId, productData, productId) {
-    const existing = productId
-      ? (await this.getAll("supplier_products")).find((product) => Number(product.id) === Number(productId))
-      : null;
-    const record = normalizeSupplierProductRecord({
-      ...existing,
-      ...productData,
-      id: productId || undefined,
-      supplier_id: Number(supplierId),
-      organization_id: existing?.organization_id || appState.currentOrganizationId,
-      created_at: existing?.created_at || timestampNow(),
-      updated_at: timestampNow(),
-    });
-    let savedId;
-    await this.tx("supplier_products", "readwrite", (products) => {
-      if (!record.id) delete record.id;
-      const request = products.put(record);
-      request.onsuccess = () => { savedId = request.result; };
-    });
-    return Number(savedId);
-  }
-
-  async deleteSupplierProduct(productId) {
-    await this.tx("supplier_products", "readwrite", (products) => products.delete(Number(productId)));
-  }
-
   async saveQuotation(quotationData, quotationId) {
     const existing = quotationId
       ? (await this.getAll("quotations")).find((quotation) => Number(quotation.id) === Number(quotationId))
@@ -1392,6 +1337,10 @@ class SupabaseStore {
   constructor() {
     this.requiresAuthenticationBeforeData = true;
     this.client = null;
+    this.clientPromise = null;
+    this.clientInitializationSequence = 0;
+    this.organizationGeneration = 0;
+    this.organizationId = null;
   }
 
   async initialize() {
@@ -1400,15 +1349,96 @@ class SupabaseStore {
 
   async open() {
     if (this.client) return this.client;
-    const { createClient } = await loadSupabaseClientFactory();
-    this.client = createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
-      auth: {
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-        persistSession: true,
+    if (!this.clientPromise) {
+      const sequence = ++this.clientInitializationSequence;
+      let pending;
+      pending = loadSupabaseClientFactory().then(({ createClient }) => {
+        if (sequence !== this.clientInitializationSequence) {
+          throw new Error("A inicialização do cliente Supabase foi substituída.");
+        }
+        this.client = createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
+          auth: {
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+            persistSession: true,
+          },
+        });
+        this.authClient = this.client;
+        this.createClient = createClient;
+        return this.client;
+      }).catch((error) => {
+        if (this.clientPromise === pending) this.clientPromise = null;
+        throw error;
+      });
+      this.clientPromise = pending;
+    }
+    return this.clientPromise;
+  }
+
+  setOrganization(id) {
+    if (id === this.organizationId) return;
+    this.organizationAbort?.abort();
+    const generation = ++this.organizationGeneration;
+    this.organizationId = id || null;
+    if (!this.authClient) return;
+    if (!id) { this.client = this.authClient; return; }
+    const authClient = this.authClient;
+    this.organizationRequests = { pendingWrites: 0 };
+    this.organizationAbort = new AbortController();
+    const scoped = this.createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
+      accessToken: async () => (await authClient.auth.getSession()).data.session?.access_token || null,
+      global: { fetch: organizationFetch(globalThis.fetch.bind(globalThis), id, () => generation === this.organizationGeneration, this.organizationRequests, this.organizationAbort.signal) },
+    });
+    // Auth remains owned by the persistent client. Data clients are bound to one generation.
+    this.client = new Proxy(scoped, {
+      get(target, property, receiver) {
+        return property === "auth" ? authClient.auth : Reflect.get(target, property, receiver);
       },
     });
-    return this.client;
+  }
+
+  async listMyOrganizations() {
+    const { data, error } = await this.authClient.rpc("list_my_organizations");
+    assertSupabase(error);
+    return { organizations: Array.isArray(data?.organizations) ? data.organizations : [], last_organization_id: data?.last_organization_id || null };
+  }
+
+  async selectMyOrganization(id) {
+    const { data, error } = await this.authClient.rpc("select_my_organization", { p_organization_id: id });
+    assertSupabase(error);
+    if (data?.organization_id !== id) throw new Error("Não foi possível confirmar a organização.");
+    return data;
+  }
+
+  async getOrganizationProfile() {
+    const { data, error } = await this.client.rpc("get_my_organization_profile");
+    assertSupabase(error);
+    return data;
+  }
+
+  async resolveOrganizationUser(authUser) {
+    const { organizations, last_organization_id } = await withAuthBootstrapTimeout(this.listMyOrganizations());
+    availableOrganizations = organizations;
+    const key = organizationPreferenceKey(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment, authUser.id);
+    const tabId = readTabOrganization(window.sessionStorage, key);
+    const org = chooseOrganization(organizations, tabId, last_organization_id)
+      || (organizations.length ? await promptOrganizationSelection(organizations) : null);
+    if (!org) return null;
+    const selected = organizations.length === 1 ? org
+      : await withAuthBootstrapTimeout(this.selectMyOrganization(org.organization_id));
+    this.setOrganization(selected.organization_id);
+    const profile = await withAuthBootstrapTimeout(this.getOrganizationProfile());
+    if (profile?.auth_user_id !== authUser.id || profile.organization_id !== selected.organization_id) {
+      throw new Error("Não foi possível confirmar o vínculo com a organização.");
+    }
+    rememberTabOrganization(window.sessionStorage, key, selected.organization_id);
+    return { ...profile, organization: profile.organization || { id: selected.organization_id, name: selected.name }, role: profile.role };
+  }
+
+  cancelPendingInitialization() {
+    if (this.client) return;
+    this.clientInitializationSequence += 1;
+    this.clientPromise = null;
   }
 
   async openAuth() {
@@ -1429,18 +1459,50 @@ class SupabaseStore {
       throw Object.assign(new Error("Confirme seu endereço de e-mail antes de entrar."), { code: "email_not_confirmed" });
     }
     if (error || !data.user) return null;
-    const profile = await this.getUser(data.user.email);
-    if (profile) {
+    if (pendingMembershipToken) return { email: data.user.email, membershipInvitation: true };
+    const profile = await this.resolveOrganizationUser(data.user);
+    if (
+      profile && profile.auth_user_id === data.user.id
+      && !profile.access_revoked_at
+      && (!profile.auth_access_status || profile.auth_access_status === "active")
+    ) {
       if (profile.must_change_password) {
-        return { ...profile, mustChangePassword: true, authUserCreatedAt: data.user.created_at };
+        return {
+          ...profile,
+          mustChangePassword: true,
+          authUserCreatedAt: data.user.created_at,
+          verifiedAuthUserId: data.user.id,
+        };
       }
-      return { ...profile, authUserCreatedAt: data.user.created_at };
+      return { ...profile, authUserCreatedAt: data.user.created_at, verifiedAuthUserId: data.user.id };
     }
     if (await this.isPasswordResetRequired()) {
       return { email: data.user.email, mustChangePassword: true };
     }
-    await client.auth.signOut();
+    await client.auth.signOut({ scope: "local" });
     return null;
+  }
+
+  async createOrganizationAccount({ email, password, fullName, displayName, organizationName, cnpj }) {
+    const client = await this.open();
+    const { data, error } = await client.auth.signUp({
+      email: normalizeEmail(email),
+      password,
+      options: {
+        emailRedirectTo: GLL_CONFIG.authRedirectUrl,
+        data: {
+          gll_signup: {
+            version: "1",
+            organization_name: organizationName.trim(),
+            cnpj: formatCnpj(cnpj),
+            full_name: fullName.trim(),
+            display_name: displayName.trim(),
+          },
+        },
+      },
+    });
+    assertSupabase(error);
+    return data;
   }
 
   async isPublicSignupEnabled() {
@@ -1452,6 +1514,16 @@ class SupabaseStore {
       .maybeSingle();
     assertSupabase(error);
     return data?.enabled === true;
+  }
+
+  async resendSignupConfirmation(email) {
+    const client = await this.open();
+    const { error } = await client.auth.resend({
+      type: "signup",
+      email: normalizeEmail(email),
+      options: { emailRedirectTo: GLL_CONFIG.authRedirectUrl },
+    });
+    assertSupabase(error);
   }
 
   async isPasswordResetRequired() {
@@ -1590,10 +1662,11 @@ class SupabaseStore {
   }
 
   async getDismissedNotificationIds(userId) {
-    if (!userId) return [];
+    if (!userId || !this.organizationId) return [];
     const client = await this.open();
     const { data, error } = await client.from("user_notification_states")
       .select("dismissed_notification_ids")
+      .eq("organization_id", this.organizationId)
       .eq("user_id", userId)
       .maybeSingle();
     assertSupabase(error);
@@ -1601,60 +1674,41 @@ class SupabaseStore {
   }
 
   async saveDismissedNotificationIds(ids, userId) {
-    if (!userId) throw new Error("O perfil atual não está disponível.");
+    if (!userId || !this.organizationId) throw new Error("O perfil atual não está disponível.");
     const client = await this.open();
     const { error } = await client.from("user_notification_states").upsert({
       user_id: userId,
+      organization_id: this.organizationId,
       dismissed_notification_ids: normalizeNotificationDismissalIds(ids),
       updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+    }, { onConflict: "organization_id,user_id" });
     assertSupabase(error);
   }
 
   async getUsers() {
-    const client = await this.open();
-    const { data, error } = await client.from("app_users").select("*, organization:organizations(name, cnpj)");
-    assertSupabase(error);
-    return data || [];
+    if (this.organizationId) {
+      if (appState.currentUserRole !== USER_ROLES.ADMIN) {
+        const [directory, profile] = await Promise.all([
+          this.client.rpc("list_organization_directory"), this.getOrganizationProfile(),
+        ]);
+        assertSupabase(directory.error);
+        return [profile, ...(directory.data || []).filter((row) => row.auth_user_id !== profile.auth_user_id)];
+      }
+      const { data, error } = await this.client.rpc("list_organization_users");
+      assertSupabase(error);
+      return data || [];
+    }
+    throw new Error("Selecione uma organização para consultar usuários.");
   }
 
   async getUser(email) {
-    const client = await this.open();
-    const { data, error } = await client.from("app_users").select("*, organization:organizations(name, cnpj)").eq("email", normalizeEmail(email)).maybeSingle();
-    assertSupabase(error);
-    return data;
-  }
-
-  async createOrganizationAccount({ email, password, fullName, displayName, organizationName, cnpj }) {
-    const client = await this.open();
-    const { data, error } = await client.auth.signUp({
-      email: normalizeEmail(email),
-      password,
-      options: {
-        emailRedirectTo: GLL_CONFIG.authRedirectUrl,
-        data: {
-          gll_signup: {
-            version: "1",
-            organization_name: organizationName.trim(),
-            cnpj: formatCnpj(cnpj),
-            full_name: fullName.trim(),
-            display_name: displayName.trim(),
-          },
-        },
-      },
-    });
-    assertSupabase(error);
-    return data;
-  }
-
-  async resendSignupConfirmation(email) {
-    const client = await this.open();
-    const { error } = await client.auth.resend({
-      type: "signup",
-      email: normalizeEmail(email),
-      options: { emailRedirectTo: GLL_CONFIG.authRedirectUrl },
-    });
-    assertSupabase(error);
+    if (this.organizationId) {
+      const profile = await this.getOrganizationProfile();
+      if (normalizeEmail(profile?.email) !== normalizeEmail(email)) return null;
+      const org = availableOrganizations.find((item) => item.organization_id === this.organizationId);
+      return { ...profile, organization: profile.organization || { id: this.organizationId, name: org?.name || "" } };
+    }
+    return null;
   }
 
   async addSignedAvatarUrls(users, { refreshPaths = [] } = {}) {
@@ -1703,13 +1757,9 @@ class SupabaseStore {
   }
 
   async updateUserProfile({ targetAuthUserId, fullName, displayName, avatarBlob, removeAvatar = false }) {
+    if (targetAuthUserId !== appState.currentUserAuthId) throw new Error("Você só pode editar seu próprio perfil.");
     const client = await this.open();
-    const { data: currentProfile, error: currentError } = await client
-      .from("app_users")
-      .select("avatar_path")
-      .eq("auth_user_id", targetAuthUserId)
-      .maybeSingle();
-    assertSupabase(currentError);
+    const currentProfile = await this.getOrganizationProfile();
     if (!currentProfile) throw new Error("Perfil não encontrado nesta organização.");
 
     const bucket = storageBucket(client, "profile-avatars");
@@ -1841,13 +1891,12 @@ class SupabaseStore {
     return invokeSupabaseFunction(client, "complete-first-access", body);
   }
 
-  async setUserAccess({ targetUserId, action, reason, temporaryPassword }) {
+  async setUserAccess({ targetUserId, action, reason }) {
     const client = await this.open();
     return invokeSupabaseFunction(client, "user-access", {
       targetUserId,
       action,
       reason,
-      temporaryPassword,
     });
   }
 
@@ -2129,39 +2178,6 @@ class SupabaseStore {
     assertSupabase(error);
   }
 
-  async saveSupplier(record, id) {
-    const client = await this.open();
-    const data = { ...record, updated_at: new Date().toISOString() };
-    const query = id ? client.from("suppliers").update(data).eq("id", Number(id)) : client.from("suppliers").insert(data);
-    const { data: saved, error } = await query.select("id").single();
-    assertSupabase(error);
-    return Number(saved.id);
-  }
-
-  async saveSupplierProduct(supplierId, productData, productId) {
-    const client = await this.open();
-    const record = normalizeSupplierProductRecord({
-      ...productData,
-      id: productId || undefined,
-      supplier_id: Number(supplierId),
-      organization_id: appState.currentOrganizationId,
-      updated_at: timestampNow(),
-    });
-    const { id, ...payload } = record;
-    const operation = id
-      ? client.from("supplier_products").update(payload).eq("id", Number(id)).select("id").single()
-      : client.from("supplier_products").insert(payload).select("id").single();
-    const { data, error } = await operation;
-    assertSupabase(error);
-    return Number(data.id);
-  }
-
-  async deleteSupplierProduct(productId) {
-    const client = await this.open();
-    const { error } = await client.from("supplier_products").delete().eq("id", Number(productId));
-    assertSupabase(error);
-  }
-
   async saveQuotation(quotationData, quotationId) {
     const client = await this.open();
     const now = timestampNow();
@@ -2283,7 +2299,7 @@ const billingFeature = createBillingFeature({
   },
 });
 const cashflowFeature = createCashflowFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getBids: () => appState.bids,
   getQuotationItems: () => appState.quotationItems,
   getBidItems: () => appState.items,
@@ -2298,7 +2314,7 @@ const cashflowFeature = createCashflowFeature({
 const organizationChat = (window.GLLOrganizationChat?.createOrganizationChat || (() => ({
   bind() {}, close() {}, handleIncomingMessage() {}, refreshUnreadCount() {}, startUnreadTracking() {}, stopUnreadTracking() {},
 })))({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getOrganizationId: () => appState.currentOrganizationId,
   getOrganizationName: () => appState.currentOrganizationName,
   getUserId: () => appState.currentUserAuthId,
@@ -2320,7 +2336,7 @@ function flushMentionToasts() {
     : `Você foi mencionado no chat do edital ${bidDisplayNumber(bid)}`, "info", "top-right");
 }
 const bidFollowupFeature = createBidFollowupFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getBid: currentBid,
   getUsers: () => appState.users,
   getUserId: () => appState.currentUserAuthId,
@@ -2345,11 +2361,11 @@ const bidFollowupFeature = createBidFollowupFeature({
   },
 });
 const declarationsFeature = createDeclarationsFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getContext: () => ({
     organizationId: appState.currentOrganizationId || DEFAULT_ADMIN.organization_id,
     organizationName: appState.currentOrganizationName || DEFAULT_ADMIN.organization.name,
-    organizationCnpj: appState.currentOrganizationCnpj || DEFAULT_ADMIN.organization.cnpj,
+    organizationCnpj: appState.currentOrganizationCnpj || (store.requiresAuthenticationBeforeData ? "" : DEFAULT_ADMIN.organization.cnpj),
     userAuthId: appState.currentUserAuthId || DEFAULT_ADMIN.auth_user_id,
     userEmail: appState.currentUserEmail || DEFAULT_ADMIN.email,
     userName: appState.currentUserName || DEFAULT_ADMIN.name,
@@ -2360,11 +2376,11 @@ const declarationsFeature = createDeclarationsFeature({
   runBusy: (operation, message) => withBlockingLoading(operation, message)(),
 });
 const companyDataFeature = createCompanyDataFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getContext: () => ({
     organizationId: appState.currentOrganizationId || DEFAULT_ADMIN.organization_id,
     organizationName: appState.currentOrganizationName || DEFAULT_ADMIN.organization.name,
-    organizationCnpj: appState.currentOrganizationCnpj || DEFAULT_ADMIN.organization.cnpj,
+    organizationCnpj: appState.currentOrganizationCnpj || (store.requiresAuthenticationBeforeData ? "" : DEFAULT_ADMIN.organization.cnpj),
   }),
   isAdmin: () => isCurrentUserAdmin(),
   onOrganizationUpdate: (organization) => {
@@ -2378,7 +2394,7 @@ const companyDataFeature = createCompanyDataFeature({
 });
 const organizationDocumentsFeature = createOrganizationDocumentsFeature({
   getApi: () => window.GLLOrganizationDocumentsApi?.createOrganizationDocumentsApi?.({
-    getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+    getClient: () => (store.organizationId ? store.client : null),
     getUserRole: () => appState.currentUserRole,
     getSupabaseUrl: () => GLL_CONFIG.supabaseUrl,
     getSupabaseAnonKey: () => GLL_CONFIG.supabaseAnonKey,
@@ -2413,7 +2429,7 @@ async function refreshOrganizationDocumentAlerts() {
   }
 
   const api = window.GLLOrganizationDocumentsApi?.createOrganizationDocumentsApi?.({
-    getClient: () => store.client,
+    getClient: () => (store.organizationId ? store.client : null),
   });
   if (!api) {
     if (request === organizationDocumentAlertsRequest && epoch === sessionEpoch) updateNotificationsIndicator();
@@ -2443,11 +2459,11 @@ async function refreshOrganizationDocumentAlerts() {
   if (request === organizationDocumentAlertsRequest && epoch === sessionEpoch) updateNotificationsIndicator();
 }
 const commercialProposalsFeature = createCommercialProposalsFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getContext: () => ({
     organizationId: appState.currentOrganizationId || DEFAULT_ADMIN.organization_id,
     organizationName: appState.currentOrganizationName || DEFAULT_ADMIN.organization.name,
-    organizationCnpj: appState.currentOrganizationCnpj || DEFAULT_ADMIN.organization.cnpj,
+    organizationCnpj: appState.currentOrganizationCnpj || (store.requiresAuthenticationBeforeData ? "" : DEFAULT_ADMIN.organization.cnpj),
     userAuthId: appState.currentUserAuthId || DEFAULT_ADMIN.auth_user_id,
     userName: appState.currentUserName || DEFAULT_ADMIN.name,
   }),
@@ -2456,7 +2472,7 @@ const commercialProposalsFeature = createCommercialProposalsFeature({
 });
 let radarSearchFeature = null;
 const radarDetailsFeature = createRadarDetailsFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getUserRole: () => appState.currentUserRole,
   toast: (message, tone) => showToast(message, tone),
   onFavoriteChanged: (identifier, isFavorite) => radarSearchFeature?.syncFavorite(identifier, isFavorite),
@@ -2468,7 +2484,7 @@ const radarDetailsFeature = createRadarDetailsFeature({
   },
 });
 radarSearchFeature = createRadarSearchFeature({
-  getClient: () => (store.requiresAuthenticationBeforeData ? store.client : null),
+  getClient: () => (store.organizationId ? store.client : null),
   getUserRole: () => appState.currentUserRole,
   toast: (message, tone) => showToast(message, tone),
   actions: {
@@ -2552,22 +2568,50 @@ async function enforceSessionPolicy() {
 
 async function verifyCurrentUserAccess() {
   if (!appState.authenticated || !store.requiresAuthenticationBeforeData) return true;
-  const profile = await store.getUser(appState.currentUserEmail);
+  const epoch = sessionEpoch;
+  let profile;
+  try {
+    profile = await store.getUser(appState.currentUserEmail);
+  } catch (error) {
+    if (epoch !== sessionEpoch) return false;
+    if (store.organizationId && ["42501", "PGRST301"].includes(error.code)) {
+      await recoverOrganizationAccess();
+      return false;
+    }
+    throw error;
+  }
+  if (epoch !== sessionEpoch) return false;
   if (
     !profile
     || profile.access_revoked_at
     || (profile.auth_access_status && profile.auth_access_status !== "active")
   ) {
+    if (store.organizationId) { await recoverOrganizationAccess(); return false; }
     resetAuthenticatedView();
     setLoginMessage("Seu acesso não está mais disponível. Entre novamente ou contate o administrador.");
     return false;
   }
   if (appState.currentOrganizationId && profile.organization_id !== appState.currentOrganizationId) {
+    if (store.organizationId) { await recoverOrganizationAccess(); return false; }
     resetAuthenticatedView();
     setLoginMessage("A organização vinculada à sua conta foi alterada. Entre novamente para continuar.");
     return false;
   }
+  if (store.organizationId && normalizeUserRole(profile.role) !== appState.currentUserRole) {
+    await recoverOrganizationAccess();
+    return false;
+  }
   return true;
+}
+
+let organizationRecovery = null;
+async function recoverOrganizationAccess() {
+  if (organizationRecovery) return organizationRecovery;
+  const policy = readSessionPolicy();
+  resetAuthenticatedView({ showLogin: false });
+  if (policy) writeSessionPolicy(policy);
+  organizationRecovery = restoreSession().finally(() => { organizationRecovery = null; });
+  return organizationRecovery;
 }
 
 async function verifyVisibleSession() {
@@ -2652,7 +2696,114 @@ function showSignupCheckEmail(email) {
   showSignupConfirmationView(email, "Confira também a pasta de spam ou lixo eletrônico.");
 }
 
+function setAuthStatus(status) {
+  authState.status = status;
+  if (status === AUTH_STATUS.AUTHENTICATED) authState.accessVerified = true;
+  else if (status !== AUTH_STATUS.REFRESHING) authState.accessVerified = false;
+  refs.authBootstrapView.dataset.authStatus = status;
+}
+
+function authPerformanceNow() {
+  return window.performance?.now?.() ?? null;
+}
+
+function recordAuthPerformance(name, startedAt) {
+  if (!Number.isFinite(startedAt) || !window.performance?.measure || !window.performance?.now) return;
+  try {
+    const measurement = `gll.auth.${name}.${++authPerformanceMeasurementSequence}`;
+    window.performance.measure(measurement, { start: startedAt, end: window.performance.now() });
+  } catch {
+    // Métricas locais não podem alterar o fluxo de autenticação.
+  }
+}
+
+function withAuthBootstrapTimeout(operation) {
+  let timeoutId;
+  return Promise.race([
+    Promise.resolve(operation),
+    new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("A verificação de acesso excedeu o tempo esperado.")), AUTH_BOOTSTRAP_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timeoutId));
+}
+
+function showAuthBootstrap() {
+  $("membershipInviteView").classList.add("hidden");
+  $("signOutUnavailableAccess").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.INITIALIZING);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "true");
+  refs.authBootstrapProgress.classList.remove("hidden");
+  refs.authBootstrapFailure.classList.add("hidden");
+  refs.authBootstrapError.classList.add("hidden");
+  refs.retryAuthBootstrapButton.classList.add("hidden");
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
+}
+
+function hideAuthBootstrap() {
+  refs.authBootstrapView.classList.add("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+}
+
+function showAuthBootstrapError() {
+  authBootstrapAttempt += 1;
+  pendingSessionRestore = null;
+  if (store instanceof SupabaseStore && !store.client) store.cancelPendingInitialization();
+  setAuthStatus(AUTH_STATUS.ERROR);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+  refs.authBootstrapProgress.classList.add("hidden");
+  refs.authBootstrapFailure.classList.remove("hidden");
+  refs.authBootstrapError.textContent = "Não foi possível confirmar seu acesso. Verifique a conexão e tente novamente. Os dados do sistema permanecem protegidos.";
+  refs.authBootstrapError.classList.remove("hidden");
+  refs.retryAuthBootstrapButton.classList.remove("hidden");
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
+}
+
+function showAppDataBootstrap() {
+  refs.appView.classList.add("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "true");
+  refs.appBootstrapPlaceholder.classList.remove("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "true");
+  refs.appBootstrapError.textContent = "";
+  refs.appBootstrapSkeleton.classList.remove("hidden");
+  refs.appBootstrapError.classList.add("hidden");
+  refs.retryAppBootstrapButton.classList.add("hidden");
+  refs.appSidebar.inert = true;
+  refs.appTopbar.inert = true;
+}
+
+function hideAppDataBootstrap() {
+  refs.appView.classList.remove("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapPlaceholder.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appSidebar.inert = false;
+  refs.appTopbar.inert = false;
+}
+
+function showAppDataBootstrapError() {
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapSkeleton.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appBootstrapError.classList.remove("hidden");
+  refs.retryAppBootstrapButton.classList.remove("hidden");
+}
+
 function showLoginView() {
+  $("membershipInviteView").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.UNAUTHENTICATED);
+  hideAppDataBootstrap();
+  hideAuthBootstrap();
+  refs.appView.classList.add("hidden");
+  refs.loginView.classList.remove("hidden");
   refs.signupConfirmationView.classList.add("hidden");
   pendingSignupConfirmation = null;
   refs.resendSignupFromLoginButton.classList.add("hidden");
@@ -2660,8 +2811,43 @@ function showLoginView() {
   refs.invitationAcceptView.classList.add("hidden");
   refs.passwordResetView.classList.add("hidden");
   refs.firstAccessView.classList.add("hidden");
+}
+
+function showOrganizationSignupView() {
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
   refs.appView.classList.add("hidden");
-  refs.loginView.classList.remove("hidden");
+  refs.organizationSignupError.textContent = "";
+  refs.organizationSignupView.classList.remove("hidden");
+  refs.organizationSignupFullName.focus();
+}
+
+function showPublicSignupDisabledDialog(message) {
+  refs.publicSignupDisabledMessage.textContent = message;
+  if (!refs.publicSignupDisabledDialog.open) refs.publicSignupDisabledDialog.showModal();
+}
+
+async function handleShowOrganizationSignupClick() {
+  if (refs.showOrganizationSignupButton.disabled) return;
+  refs.showOrganizationSignupButton.disabled = true;
+  try {
+    if (!(store instanceof SupabaseStore) || !(await store.isPublicSignupEnabled())) {
+      showPublicSignupDisabledDialog(
+        "A funcionalidade de criar uma nova conta está temporariamente inativa. Os convites para novos usuários continuam ativos."
+      );
+      return;
+    }
+    showOrganizationSignupView();
+  } catch {
+    showPublicSignupDisabledDialog(
+      "Não foi possível verificar se a criação de contas está liberada. Tente novamente em instantes."
+    );
+  } finally {
+    refs.showOrganizationSignupButton.disabled = false;
+  }
 }
 
 function organizationSignupErrorMessage(error) {
@@ -2715,7 +2901,7 @@ async function handleOrganizationSignupSubmit(event) {
 
     if (data?.session && data.user?.id) {
       sessionStarted = true;
-      const profile = await store.getUser(email);
+      const profile = await store.resolveOrganizationUser(data.user);
       if (!profile || profile.auth_user_id !== data.user.id || profile.role !== USER_ROLES.ADMIN || !profile.organization_id) {
         throw new Error("A conta foi criada, mas não foi possível confirmar o vínculo com a organização. Tente entrar novamente.");
       }
@@ -2751,79 +2937,91 @@ async function handleOrganizationSignupSubmit(event) {
   }
 }
 
-function showOrganizationSignupView() {
-  refs.loginView.classList.add("hidden");
-  refs.signupConfirmationView.classList.add("hidden");
-  refs.invitationAcceptView.classList.add("hidden");
-  refs.passwordResetView.classList.add("hidden");
-  refs.firstAccessView.classList.add("hidden");
-  refs.appView.classList.add("hidden");
-  refs.organizationSignupError.textContent = "";
-  refs.organizationSignupView.classList.remove("hidden");
-  refs.organizationSignupFullName.focus();
-}
-
-function showPublicSignupDisabledDialog(message) {
-  refs.publicSignupDisabledMessage.textContent = message;
-  if (!refs.publicSignupDisabledDialog.open) refs.publicSignupDisabledDialog.showModal();
-}
-
-async function handleShowOrganizationSignupClick() {
-  if (refs.showOrganizationSignupButton.disabled) return;
-  refs.showOrganizationSignupButton.disabled = true;
-  try {
-    if (!(store instanceof SupabaseStore) || !(await store.isPublicSignupEnabled())) {
-      showPublicSignupDisabledDialog(
-        "A funcionalidade de criar uma nova conta está temporariamente inativa. Os convites para novos usuários continuam ativos."
-      );
-      return;
-    }
-    showOrganizationSignupView();
-  } catch {
-    showPublicSignupDisabledDialog(
-      "Não foi possível verificar se a criação de contas está liberada. Tente novamente em instantes."
-    );
-  } finally {
-    refs.showOrganizationSignupButton.disabled = false;
-  }
-}
-
 function returnToLoginFromOrganizationSignup() {
   refs.organizationSignupForm.reset();
   refs.organizationSignupError.textContent = "";
   showLoginView();
 }
 
-async function main() {
-  applyEnvironmentConfig();
-  populateOptions();
-  bindEvents();
-  if (!hasSupabaseConfig()) refs.loginEmail.value = DEFAULT_ADMIN.email;
-  await store.initialize();
-  if (store.requiresAuthenticationBeforeData) {
-    store.client.auth.onAuthStateChange((event) => {
-      // Auth callbacks run under the client's lock; do not query Supabase here.
-      if (event === "SIGNED_OUT") resetAuthenticatedView();
-      if (event === "SIGNED_IN") {
-        setTimeout(() => {
-          if (!appState.authenticated && !blockingOperationActive) {
-            restoreSession().catch((error) => { setLoginMessage(error.message); });
-          }
-        }, 0);
-      }
-    });
-    try {
-      const hasPendingSignupConfirmation = await consumeSignupConfirmationCallback();
-      const hasPendingInvitation = hasPendingSignupConfirmation ? false : await consumeInvitationCallback();
-      if (!hasPendingSignupConfirmation && !hasPendingInvitation) await restoreSession();
-    } catch (error) {
-      setLoginMessage("Não foi possível recuperar sua sessão. Verifique a conexão e tente novamente.");
+function initializeAuthStateListener() {
+  if (authSubscription || !store.requiresAuthenticationBeforeData) return;
+  const result = store.client.auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED" && session?.access_token && store.organizationId) {
+      setTimeout(() => { void store.client.realtime.setAuth(session.access_token).catch(() => {}); }, 0);
+      return;
     }
+    if (event !== "SIGNED_OUT" && event !== "SIGNED_IN") return;
+    const eventSequence = ++authEventSequence;
+    const startedLocally = authFlowInProgress;
+    // Auth callbacks run under the client's lock; defer cleanup and all network work.
+    setTimeout(() => {
+      if (eventSequence !== authEventSequence || startedLocally) return;
+      if (event === "SIGNED_OUT") {
+        resetAuthenticatedView();
+        setLoginMessage("");
+        return;
+      }
+      const eventUserId = session?.user?.id;
+      if (!eventUserId) return;
+      if (authState.accessVerified && eventUserId === appState.currentUserAuthId) return;
+      if (authState.accessVerified || appState.authenticated) resetAuthenticatedView({ showLogin: false });
+      showAuthBootstrap();
+      restoreSession(session).catch(() => showAuthBootstrapError());
+    }, 0);
+  });
+  authSubscription = result?.data?.subscription || result?.subscription || null;
+}
+
+async function main() {
+  const bootstrapStartedAt = authPerformanceNow();
+  if (!applicationShellConfigured) {
+    applyEnvironmentConfig();
+    populateOptions();
+    bindEvents();
+    applicationShellConfigured = true;
   }
-  if (!store.requiresAuthenticationBeforeData) {
+  if (!hasSupabaseConfig()) refs.loginEmail.value = DEFAULT_ADMIN.email;
+  if (store.requiresAuthenticationBeforeData) {
+    showAuthBootstrap();
+    try {
+      const clientInitializationStartedAt = authPerformanceNow();
+      try {
+        await withAuthBootstrapTimeout(store.initialize());
+      } finally {
+        recordAuthPerformance("client-init", clientInitializationStartedAt);
+      }
+      initializeAuthStateListener();
+      consumeMembershipInvitation();
+      const sessionRestoreStartedAt = authPerformanceNow();
+      try {
+        const hasPendingSignupConfirmation = await consumeSignupConfirmationCallback();
+        const hasPendingInvitation = hasPendingSignupConfirmation ? false : await consumeInvitationCallback();
+        if (!hasPendingSignupConfirmation && !hasPendingInvitation) await restoreSession();
+      } finally {
+        recordAuthPerformance("session-restore", sessionRestoreStartedAt);
+      }
+    } catch {
+      showAuthBootstrapError();
+    } finally {
+      recordAuthPerformance("bootstrap", bootstrapStartedAt);
+    }
+    return;
+  }
+
+  try {
+    await store.initialize();
     const seedData = await loadSeedData();
     await store.seedIfEmpty(seedData);
+    showLoginView();
+  } catch {
+    showLoginView();
+    setLoginMessage("Não foi possível iniciar o sistema. Tente novamente.");
   }
+}
+
+function retryAuthBootstrap() {
+  showAuthBootstrap();
+  void main();
 }
 
 async function consumeInvitationCallback() {
@@ -2857,6 +3055,39 @@ function showInvitationAcceptView(message = "") {
   refs.invitationAcceptError.textContent = message;
   refs.acceptInvitationButton.disabled = !pendingInvitationAcceptance;
   refs.acceptInvitationButton.focus();
+}
+
+function consumeMembershipInvitation() {
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  if (!params.has("gll_membership_invite")) return false;
+  pendingMembershipToken = params.get("gll_membership_invite") || null;
+  window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+  return Boolean(pendingMembershipToken);
+}
+
+function showMembershipInvitation() {
+  refs.loginView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
+  $("membershipInviteError").textContent = "";
+  $("membershipInviteView").classList.remove("hidden");
+  $("acceptMembershipInvite").focus();
+}
+
+async function acceptMembershipInvitation() {
+  if (!pendingMembershipToken || !(store instanceof SupabaseStore)) return;
+  const { data, error } = await store.authClient.rpc("accept_organization_invitation", { p_token: pendingMembershipToken });
+  if (error) {
+    $("membershipInviteError").textContent = "Não foi possível aceitar o convite. Verifique a conta ou solicite um novo link.";
+    return;
+  }
+  const { data: sessionData } = await store.authClient.auth.getSession();
+  const userId = sessionData.session?.user?.id;
+  if (userId && data?.organization_id) {
+    rememberTabOrganization(window.sessionStorage, organizationPreferenceKey(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment, userId), data.organization_id);
+  }
+  pendingMembershipToken = null;
+  $("membershipInviteView").classList.add("hidden");
+  await restoreSession();
 }
 
 async function handleInvitationAcceptance(event) {
@@ -2911,7 +3142,9 @@ async function handleCancelInvitationAcceptance() {
 }
 
 function applyEnvironmentConfig() {
-  document.title = `${GLL_CONFIG.appName} - ${GLL_CONFIG.label}`;
+  document.title = GLL_CONFIG.environment === "production"
+    ? GLL_CONFIG.appName
+    : `${GLL_CONFIG.appName} - ${GLL_CONFIG.label}`;
   refs.environmentLabel.textContent = GLL_CONFIG.description;
   refs.environmentBadge.textContent = GLL_CONFIG.label;
   refs.environmentBadge.dataset.environment = GLL_CONFIG.environment;
@@ -2920,11 +3153,6 @@ function applyEnvironmentConfig() {
   refs.loginHint.classList.toggle("hidden", hasSupabaseConfig());
   refs.userCreateOpenButton.classList.toggle("hidden", !hasSupabaseConfig());
   refs.showOrganizationSignupButton.classList.toggle("hidden", !hasSupabaseConfig());
-  const suppliersEnabled = GLL_CONFIG.suppliersEnabled !== false;
-  refs.navSuppliersButton.disabled = !suppliersEnabled;
-  refs.navSuppliersButton.classList.toggle("nav-link-disabled", !suppliersEnabled);
-  refs.navSuppliersButton.setAttribute("aria-disabled", String(!suppliersEnabled));
-  refs.navSuppliersButton.title = suppliersEnabled ? "" : "Fornecedores temporariamente indisponível";
   const commercialProposalsEnabled = GLL_CONFIG.commercialProposalsEnabled !== false;
   refs.navCommercialProposalsButton.disabled = !commercialProposalsEnabled;
   refs.navCommercialProposalsButton.classList.toggle("nav-link-disabled", !commercialProposalsEnabled);
@@ -3070,6 +3298,17 @@ function withBlockingLoading(operation, message) {
 }
 
 function bindEvents() {
+  refs.retryAuthBootstrapButton.addEventListener("click", retryAuthBootstrap);
+  refs.retryAppBootstrapButton.addEventListener("click", retryAppDataBootstrap);
+  bindOrganizationSwitcher();
+  $("acceptMembershipInvite").addEventListener("click", withBlockingLoading(acceptMembershipInvitation, "Aceitando convite…"));
+  $("cancelMembershipInvite").addEventListener("click", () => {
+    pendingMembershipToken = null;
+    $("membershipInviteView").classList.add("hidden");
+    showAuthBootstrap();
+    void restoreSession();
+  });
+  $("signOutUnavailableAccess").addEventListener("click", () => void logout());
   organizationChat.bind();
   bidFollowupFeature.bind();
   bindPasswordVisibility();
@@ -3078,38 +3317,8 @@ function bindEvents() {
     clearTimeout(toastTimer);
     hideToast();
   });
-  $("supplierForm").addEventListener("submit", withBlockingLoading(saveSupplier, "Salvando fornecedor…"));
-  $("newSupplierButton").addEventListener("click", () => openSupplierModal());
-  $("editSupplierButton").addEventListener("click", () => openSupplierModal(currentSupplier()));
-  $("cancelSupplierButton").addEventListener("click", closeSupplierModal);
-  $("closeSupplierModalButton").addEventListener("click", closeSupplierModal);
-  refs.supplierModal.addEventListener("cancel", (event) => { event.preventDefault(); closeSupplierModal(); });
-  $("supplierSearch").addEventListener("input", renderSuppliers);
-  refs.supplierTagFilter.addEventListener("change", renderSuppliers);
-  refs.supplierSort.addEventListener("change", renderSuppliers);
-  refs.suppliersList.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-supplier-id]");
-    if (!button) return;
-    appState.currentSupplierId = Number(button.dataset.supplierId);
-    refs.supplierProductSearch.value = "";
-    refs.supplierProductTagFilter.value = "";
-    renderSuppliers();
-  });
-  $("newSupplierProductButton").addEventListener("click", () => openSupplierProductModal());
-  $("closeSupplierProductModalButton").addEventListener("click", closeSupplierProductModal);
-  $("clearSupplierProductButton").addEventListener("click", () => clearSupplierProductForm({ focus: true }));
-  refs.supplierProductModal.addEventListener("cancel", (event) => { event.preventDefault(); closeSupplierProductModal(); });
-  refs.supplierProductForm.addEventListener("submit", withBlockingLoading(saveSupplierProduct, "Salvando produto do fornecedor…"));
-  refs.supplierProductSearch.addEventListener("input", renderSupplierProducts);
-  refs.supplierProductTagFilter.addEventListener("change", renderSupplierProducts);
-  refs.supplierProductsTableBody.addEventListener("click", handleSupplierProductTableClick);
-  $("addSupplierProductSpecificationButton").addEventListener("click", addSupplierProductSpecification);
-  refs.supplierProductSpecificationsList.addEventListener("input", updateSupplierProductSpecificationDraft);
-  refs.supplierProductSpecificationsList.addEventListener("click", handleSupplierProductSpecificationAction);
-  refs.deleteSupplierProductButton.addEventListener("click", deleteCurrentSupplierProduct);
-  bindAutoGrowTextareas(refs.supplierProductForm);
   document.getElementById("blockingLoadingModal").addEventListener("cancel", (event) => event.preventDefault());
-  refs.loginForm.addEventListener("submit", withBlockingLoading(handleLogin, "Entrando no sistema…"));
+  refs.loginForm.addEventListener("submit", handleLogin);
   refs.resendSignupFromLoginButton.addEventListener("click", withBlockingLoading(handleResendSignupFromLogin, "Enviando confirmação…"));
   refs.confirmSignupEmailButton.addEventListener("click", withBlockingLoading(handleSignupConfirmation, "Confirmando e-mail…"));
   refs.resendSignupConfirmationButton.addEventListener("click", withBlockingLoading(handleResendSignupConfirmation, "Enviando confirmação…"));
@@ -3206,7 +3415,6 @@ function bindEvents() {
     button.addEventListener("click", () => setPage(button.dataset.navigationPage));
   });
   refs.navSettingsButton.addEventListener("click", toggleSettingsNavigation);
-  $("backToHomeFromDesignSystemButton").addEventListener("click", () => setPage("home"));
   $("backToHomeFromCompanyDataButton").addEventListener("click", () => setPage("home"));
   document.querySelectorAll("[data-open-new]").forEach((button) => {
     button.addEventListener("click", () => clearBidForm({ openEditor: true }));
@@ -3309,7 +3517,10 @@ function bindEvents() {
       requestDeleteBidAttachment(button);
       return;
     }
-    withBlockingLoading(handleBidAttachmentAction, "Processando arquivo…")(event);
+    if (button.dataset.attachmentAction === "download") {
+      void runButtonDownload(button, () => handleBidAttachmentAction(button))
+        .catch((error) => showToast(error.message || "Não foi possível baixar o arquivo do edital.", "error"));
+    }
   });
   refs.clearBidButton.addEventListener("click", () => clearBidForm({ openEditor: true }));
   refs.deleteBidButton.addEventListener("click", requestDeleteCurrentBid);
@@ -3476,14 +3687,28 @@ function bindPasswordVisibility() {
 
 async function handleLogin(event) {
   event.preventDefault();
+  const button = $("loginSubmitButton");
+  if (button.disabled || blockingOperationActive) return;
+  const controls = [...refs.loginForm.elements].filter((control) => !control.disabled);
+  controls.forEach((control) => { control.disabled = true; });
+  button.setAttribute("aria-busy", "true");
+  $("loginSubmitSpinner").classList.remove("hidden");
+  $("loginSubmitLabel").textContent = "Entrando…";
   setLoginMessage("");
   refs.resendSignupFromLoginButton.classList.add("hidden");
   const email = refs.loginEmail.value.trim();
   const password = refs.loginPassword.value;
+  const previousAuthFlow = authFlowInProgress;
+  authFlowInProgress = true;
   try {
     const user = await store.authenticate(email, password);
     if (!user) {
       setLoginMessage("E-mail ou senha inválidos.");
+      return;
+    }
+    if (user.membershipInvitation) {
+      beginSessionPolicy(user.email, { forceNew: true });
+      showMembershipInvitation();
       return;
     }
     if (user.mustChangePassword) {
@@ -3491,11 +3716,17 @@ async function handleLogin(event) {
       return;
     }
     beginSessionPolicy(user.email, { forceNew: true });
-    await enterAuthenticatedView(user);
+    await enterAuthenticatedView(user, user.authUserCreatedAt, user.verifiedAuthUserId);
     showToast("Login realizado.");
   } catch (error) {
     setLoginMessage(error.message);
     if (error?.code === "email_not_confirmed") refs.resendSignupFromLoginButton.classList.remove("hidden");
+  } finally {
+    authFlowInProgress = previousAuthFlow;
+    controls.forEach((control) => { control.disabled = false; });
+    button.removeAttribute("aria-busy");
+    $("loginSubmitSpinner").classList.add("hidden");
+    $("loginSubmitLabel").textContent = "Entrar";
   }
 }
 
@@ -3693,12 +3924,14 @@ function setUserFormMode(mode, user = null) {
     : "A pessoa receberá um e-mail com um link para confirmar o endereço e configurar seus dados no primeiro acesso.";
   refs.userCreateSubmitButton.textContent = editing ? "Salvar perfil" : "Enviar convite";
   refs.userCreateSubmitButton.disabled = false;
+  const managingOther = editing && user.auth_user_id !== appState.currentUserAuthId;
+  refs.userCreateSubmitButton.classList.toggle("hidden", managingOther);
   refs.userCreateForm.querySelectorAll(".user-create-only").forEach((field) => field.classList.toggle("hidden", editing));
   refs.userCreateForm.querySelectorAll(".user-profile-edit-only").forEach((field) => field.classList.toggle("hidden", !editing));
   refs.userCreateFullName.required = editing;
   refs.userCreateDisplayName.required = editing;
-  refs.userCreateFullName.disabled = !editing;
-  refs.userCreateDisplayName.disabled = !editing;
+  refs.userCreateFullName.disabled = !editing || managingOther;
+  refs.userCreateDisplayName.disabled = !editing || managingOther;
   refs.userCreateEmail.required = !editing;
   refs.userCreateRole.required = !editing;
   refs.userCreateEmail.disabled = editing;
@@ -3708,7 +3941,7 @@ function setUserFormMode(mode, user = null) {
   refs.userCreateEmail.value = editing ? user.email || "" : "";
   if (!editing) refs.userCreateRole.value = USER_ROLES.ANALYST;
   moveProfilePhotoEditor("profile");
-  refs.profilePhotoEditor.classList.toggle("hidden", !editing);
+  refs.profilePhotoEditor.classList.toggle("hidden", !editing || managingOther);
   resetProfilePhotoEditor(editing ? user : null);
   const editingOwnProfile = editing && user.auth_user_id === appState.currentUserAuthId && store instanceof SupabaseStore;
   refs.ownPasswordSection.classList.toggle("hidden", !editingOwnProfile);
@@ -3779,6 +4012,7 @@ async function handleUserCreate(event) {
   refs.userCreateError.textContent = "";
   if (refs.userCreateForm.dataset.mode === "edit") {
     const targetAuthUserId = refs.userCreateForm.dataset.targetAuthUserId;
+    if (targetAuthUserId !== appState.currentUserAuthId) return;
     const user = appState.users.find((candidate) => candidate.auth_user_id === targetAuthUserId);
     if (!canEditUserProfile(user)) {
       refs.userCreateError.textContent = "Você não tem permissão para editar este perfil.";
@@ -4055,25 +4289,20 @@ function openUserAccessDialog(targetUserId) {
   refs.userAccessSubmitButton.textContent = isRetry
     ? (isReactivation ? "Concluir reativação" : "Concluir bloqueio")
     : (isReactivation ? "Reativar acesso" : "Revogar acesso");
-  refs.userAccessDescription.textContent = isRetry
-    ? (isReactivation
-      ? "A conta Auth foi atualizada, mas a confirmação final ainda está pendente. Informe uma nova senha provisória para concluir."
-      : "O acesso aos dados já está bloqueado. Tente novamente o bloqueio da conta Auth e o encerramento das sessões.")
-    : isReactivation
-      ? "A conta será reativada com uma nova senha provisória. A pessoa precisará trocá-la no próximo acesso."
-      : "O acesso aos dados será bloqueado imediatamente, a conta Auth será suspensa e as sessões serão encerradas.";
+  refs.userAccessDescription.textContent = isReactivation
+    ? "O vínculo com esta organização será reativado. A senha e os demais vínculos serão preservados."
+    : "O acesso a esta organização será revogado. Os demais vínculos serão preservados.";
   refs.userAccessReasonField.classList.toggle("hidden", isRetry);
   refs.userAccessReason.disabled = isRetry;
   refs.userAccessReason.required = !isRetry;
-  refs.userAccessPasswordField.classList.toggle("hidden", !isReactivation);
-  refs.userAccessPassword.disabled = !isReactivation;
-  refs.userAccessPasswordConfirm.disabled = !isReactivation;
-  refs.userAccessPassword.required = isReactivation;
-  refs.userAccessPasswordConfirm.required = isReactivation;
+  refs.userAccessPasswordField.classList.add("hidden");
+  refs.userAccessPassword.disabled = true;
+  refs.userAccessPasswordConfirm.disabled = true;
+  refs.userAccessPassword.required = false;
+  refs.userAccessPasswordConfirm.required = false;
   refs.userAccessError.textContent = "";
   refs.userAccessDialog.showModal();
-  if (isReactivation) refs.userAccessPassword.focus();
-  else if (!isRetry) refs.userAccessReason.focus();
+  if (!isRetry) refs.userAccessReason.focus();
   else refs.cancelUserAccessButton.focus();
 }
 
@@ -4095,10 +4324,6 @@ async function handleUserAccessChange(event) {
     refs.userAccessError.textContent = "Informe o motivo da alteração de acesso.";
     return;
   }
-  if (action === "reactivate" && refs.userAccessPassword.value !== refs.userAccessPasswordConfirm.value) {
-    refs.userAccessError.textContent = "As senhas provisórias não coincidem.";
-    return;
-  }
 
   refs.userAccessError.textContent = "";
   try {
@@ -4106,12 +4331,11 @@ async function handleUserAccessChange(event) {
       targetUserId,
       action,
       reason,
-      temporaryPassword: refs.userAccessPassword.value,
     });
     closeUserAccessDialog();
     await reloadData();
     const message = result.changed
-      ? action === "revoke" ? "Acesso revogado e sessões encerradas." : "Acesso reativado. A senha provisória deverá ser trocada no primeiro acesso."
+      ? action === "revoke" ? "Acesso à organização revogado." : "Acesso à organização reativado."
       : action === "revoke" ? "O acesso já estava revogado." : "O acesso já estava ativo.";
     showToast(message);
   } catch (error) {
@@ -4228,39 +4452,73 @@ async function handleFirstAccessCompletion(event) {
   }
 }
 
-async function restoreSessionInternal() {
+async function restoreSessionInternal(attempt, sessionOverride = null) {
   const epoch = sessionEpoch;
-  const { data, error } = await store.client.auth.getSession();
-  assertSupabase(error);
-  if (!data.session) return;
-  const email = data.session.user.email;
-  const user = await store.getUser(email);
-  if (epoch !== sessionEpoch) return;
-  if (user && !user.must_change_password) {
-    beginSessionPolicy(email);
-    const expirationMessage = sessionPolicyExpiration();
-    if (expirationMessage) {
-      await expireSession(expirationMessage);
-      return;
-    }
-    await enterAuthenticatedView(user, data.session.user.created_at);
+  const isCurrentAttempt = () => attempt === authBootstrapAttempt && epoch === sessionEpoch;
+  const sessionReadStartedAt = authPerformanceNow();
+  let sessionResult;
+  try {
+    sessionResult = sessionOverride
+      ? { data: { session: sessionOverride }, error: null }
+      : await withAuthBootstrapTimeout(store.client.auth.getSession());
+    assertSupabase(sessionResult.error);
+  } finally {
+    recordAuthPerformance("session-read", sessionReadStartedAt);
+  }
+  if (!isCurrentAttempt()) return;
+  const session = sessionResult.data.session;
+  if (!session) {
+    if (appState.authenticated) resetAuthenticatedView();
+    else showLoginView();
     return;
   }
-  let invitationStatus = null;
-  if (store instanceof SupabaseStore) {
-    try {
-      invitationStatus = await store.getFirstAccessStatus();
-      if (epoch !== sessionEpoch) return;
-      if (invitationStatus?.firstAccessRequired) {
-        showFirstAccessView(invitationStatus);
-        return;
-      }
-    } catch {
-      // Uma falha na consulta não comprova que o usuário pertence ao fluxo legado.
-    }
+  if (pendingMembershipToken) {
+    showMembershipInvitation();
+    return;
   }
-  const mustChangePassword = user?.must_change_password === true || await store.isPasswordResetRequired();
-  if (epoch !== sessionEpoch) return;
+
+  const email = session.user?.email;
+  if (!email || !session.user?.id) {
+    await withAuthBootstrapTimeout(expireSession("Não foi possível confirmar sua sessão. Entre novamente para continuar."));
+    return;
+  }
+
+  beginSessionPolicy(email);
+  const expirationMessage = sessionPolicyExpiration();
+  if (expirationMessage) {
+    await withAuthBootstrapTimeout(expireSession(expirationMessage));
+    return;
+  }
+
+  const accessValidationStartedAt = authPerformanceNow();
+  let invitationStatus;
+  let mustChangePassword;
+  let user;
+  try {
+    const firstAccessPromise = store instanceof SupabaseStore
+      ? withAuthBootstrapTimeout(store.getFirstAccessStatus()).catch(() => null)
+      : Promise.resolve(null);
+    const currentProfilePromise = store instanceof SupabaseStore
+      ? store.resolveOrganizationUser(session.user)
+      : withAuthBootstrapTimeout(store.getUser(email));
+    [invitationStatus, user] = await Promise.all([
+      firstAccessPromise,
+      currentProfilePromise,
+    ]);
+    const profileIsActiveForSession = user?.auth_user_id === session.user.id
+      && !user.access_revoked_at
+      && (!user.auth_access_status || user.auth_access_status === "active");
+    mustChangePassword = profileIsActiveForSession
+      ? user.must_change_password === true
+      : await withAuthBootstrapTimeout(store.isPasswordResetRequired());
+  } finally {
+    recordAuthPerformance("access-validation", accessValidationStartedAt);
+  }
+  if (!isCurrentAttempt()) return;
+  if (invitationStatus?.firstAccessRequired) {
+    showFirstAccessView(invitationStatus);
+    return;
+  }
   if (mustChangePassword) {
     if (invitationStatus?.firstAccessRequired !== false) {
       throw new Error("Não foi possível verificar seu primeiro acesso. Tente novamente.");
@@ -4268,19 +4526,61 @@ async function restoreSessionInternal() {
     showPasswordResetView(email);
     return;
   }
-  await logout();
+  if (!user && store instanceof SupabaseStore) {
+    showAuthBootstrapError();
+    refs.authBootstrapError.textContent = "Nenhuma organização foi selecionada ou está disponível para esta conta.";
+    $("signOutUnavailableAccess").classList.remove("hidden");
+    return;
+  }
+  if (
+    !user
+    || user.auth_user_id !== session.user.id
+    || user.access_revoked_at
+    || (user.auth_access_status && user.auth_access_status !== "active")
+  ) {
+    await withAuthBootstrapTimeout(expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador."));
+    return;
+  }
+  await enterAuthenticatedView(user, session.user.created_at, session.user.id);
 }
 
-function restoreSession() {
-  if (pendingSessionRestore) return pendingSessionRestore;
-  pendingSessionRestore = restoreSessionInternal().finally(() => {
+function restoreSession(sessionOverride = null) {
+  const nextUserId = sessionOverride?.user?.id || null;
+  if (pendingSessionRestore) {
+    if (!sessionOverride || pendingSessionRestore.userId === nextUserId) return pendingSessionRestore.promise;
+    authBootstrapAttempt += 1;
     pendingSessionRestore = null;
-  });
-  return pendingSessionRestore;
+  }
+  const attempt = ++authBootstrapAttempt;
+  // A escolha aguarda a pessoa; apenas operações de rede têm prazo.
+  const promise = restoreSessionInternal(attempt, sessionOverride)
+    .catch((error) => {
+      if (attempt === authBootstrapAttempt) showAuthBootstrapError();
+      throw error;
+    })
+    .finally(() => {
+      if (pendingSessionRestore?.promise === promise) pendingSessionRestore = null;
+    });
+  pendingSessionRestore = { attempt, userId: nextUserId, promise };
+  return promise;
 }
 
-async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCreatedAt) {
+async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCreatedAt, authUserId = user.auth_user_id) {
+  if (
+    store.requiresAuthenticationBeforeData
+    && (
+      !user?.auth_user_id
+      || user.auth_user_id !== authUserId
+      || user.access_revoked_at
+      || (user.auth_access_status && user.auth_access_status !== "active")
+    )
+  ) {
+    await expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador.");
+    return;
+  }
   const epoch = ++sessionEpoch;
+  authBootstrapAttempt += 1;
+  pendingSessionRestore = null;
   appState.authenticated = true;
   appState.currentUserEmail = user.email;
   appState.currentUserAuthId = user.auth_user_id || user.email;
@@ -4291,29 +4591,55 @@ async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCre
   appState.currentOrganizationId = user.organization_id || user.organization?.id || null;
   appState.currentOrganizationName = user.organization?.name || "LSMS Suprimentos";
   appState.currentOrganizationCnpj = user.organization?.cnpj || "";
+  setAuthStatus(AUTH_STATUS.AUTHENTICATED);
+  updateAccessInterface();
+  hideAuthBootstrap();
+  refs.loginView.classList.add("hidden");
   refs.signupConfirmationView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
+  refs.appView.classList.remove("hidden");
+  showAppDataBootstrap();
+  truncateWorkspaceName();
+  refs.loginPassword.value = "";
+  clearBidForm({ history: "none" });
+  clearQuotationForm();
+  startSessionPolicyMonitoring();
+  pendingAppDataBootstrap = loadAuthenticatedAppData(epoch);
+  void pendingAppDataBootstrap;
+}
+
+async function loadAuthenticatedAppData(epoch = sessionEpoch) {
+  const attempt = ++appBootstrapAttempt;
+  const startedAt = authPerformanceNow();
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("A carga inicial excedeu o tempo esperado.")), APP_DATA_BOOTSTRAP_TIMEOUT_MS);
+  });
   try {
-    updateAccessInterface();
-    await reloadData();
-    if (epoch !== sessionEpoch) return;
+    await Promise.race([reloadData({ initialAccessVerified: true }), timeout]);
+    if (epoch !== sessionEpoch || attempt !== appBootstrapAttempt || !appState.authenticated) return;
     updateCurrentUserProfile();
     refs.currentUserRole.textContent = appState.currentUserRole;
-    refs.loginView.classList.add("hidden");
-    refs.invitationAcceptView.classList.add("hidden");
-    refs.passwordResetView.classList.add("hidden");
-    refs.firstAccessView.classList.add("hidden");
-    refs.appView.classList.remove("hidden");
-    truncateWorkspaceName();
-    refs.loginPassword.value = "";
-    clearBidForm({ history: "none" });
-    clearQuotationForm();
+    hideAppDataBootstrap();
     applyNavigationRoute({ replaceInvalid: true });
     startLiveUpdates();
-    startSessionPolicyMonitoring();
-  } catch (error) {
-    if (epoch === sessionEpoch) resetAuthenticatedView();
-    throw error;
+  } catch {
+    if (epoch !== sessionEpoch || attempt !== appBootstrapAttempt || !appState.authenticated) return;
+    dataRequest += 1;
+    showAppDataBootstrapError();
+  } finally {
+    clearTimeout(timeoutId);
+    recordAuthPerformance("app-data", startedAt);
   }
+}
+
+function retryAppDataBootstrap() {
+  if (!appState.authenticated) return;
+  showAppDataBootstrap();
+  pendingAppDataBootstrap = loadAuthenticatedAppData(sessionEpoch);
+  void pendingAppDataBootstrap;
 }
 
 async function logout() {
@@ -4328,9 +4654,14 @@ async function logout() {
   }
 }
 
-function resetAuthenticatedView() {
+function resetAuthenticatedView({ showLogin = true } = {}) {
+  $("membershipInviteView").classList.add("hidden");
   pendingInvitationAcceptance = null;
   pendingSignupConfirmation = null;
+  authBootstrapAttempt += 1;
+  appBootstrapAttempt += 1;
+  pendingSessionRestore = null;
+  pendingAppDataBootstrap = Promise.resolve();
   organizationChat.close();
   bidFollowupFeature.reset();
   cashflowFeature.reset();
@@ -4339,9 +4670,13 @@ function resetAuthenticatedView() {
   toastQueue.length = 0;
   hideToast();
   sessionEpoch += 1;
+  dataRequest += 1;
   stopSessionPolicyMonitoring();
   window.localStorage.removeItem(sessionPolicyStorageKey);
   stopLiveUpdates();
+  if (store instanceof SupabaseStore) store.setOrganization(null);
+  organizationMenuClose?.();
+  organizationFormDirty = false;
   appState.authenticated = false;
   appState.currentUserEmail = null;
   appState.currentUserAuthId = null;
@@ -4356,12 +4691,13 @@ function resetAuthenticatedView() {
   appState.currentOrganizationId = null;
   appState.currentOrganizationName = null;
   appState.currentOrganizationCnpj = null;
+  hideAppDataBootstrap();
   refs.appView.classList.add("hidden");
   refs.invitationAcceptView.classList.add("hidden");
   refs.signupConfirmationView.classList.add("hidden");
   refs.passwordResetView.classList.add("hidden");
   refs.firstAccessView.classList.add("hidden");
-  refs.loginView.classList.remove("hidden");
+  refs.loginView.classList.add("hidden");
   refs.loginPassword.value = "";
   refs.passwordResetForm.reset();
   refs.passwordResetError.textContent = "";
@@ -4403,6 +4739,9 @@ function resetAuthenticatedView() {
   userProfileReturnPage = "home";
   userProfileReturnFocusTarget = null;
   setSyncNotice("");
+  appState.activePage = "home";
+  if (showLogin) showLoginView();
+  else showAuthBootstrap();
 }
 
 function isMobileNavigation() {
@@ -4636,14 +4975,13 @@ function isCurrentUserAdmin() {
 }
 
 function resolveAuthorizedPage(page) {
+  if (page === "designSystem") return "home";
   if (page === "organizationDocuments" && GLL_CONFIG.organizationDocumentsEnabled !== true) return "home";
-  if (page === "suppliers" && GLL_CONFIG.suppliersEnabled === false) return "home";
+  if (page === "suppliers") return "home";
   if (page === "commercialProposals" && GLL_CONFIG.commercialProposalsEnabled === false) return "home";
-  if (page === "designSystem" && GLL_CONFIG.designSystemEnabled === false) return "home";
   if (page === "cashflow" && !isCurrentUserAdmin()) return "home";
   if (page === "users" && !isCurrentUserAdmin()) return "home";
   if (page === "userProfile" && refs.userCreateForm.dataset.mode === "create" && !isCurrentUserAdmin()) return "home";
-  if (page === "designSystem" && !isCurrentUserAdmin()) return "home";
   return page;
 }
 
@@ -4661,7 +4999,6 @@ function breadcrumbItems(page) {
     declarationHistory: "Histórico",
     companyData: "Dados da Empresa",
     organizationDocuments: "Kit de Documentos",
-    designSystem: "Design System",
   };
 
   if (["items", "documents", "billing", "failures"].includes(page)) {
@@ -4717,10 +5054,8 @@ function breadcrumbItems(page) {
     radarSearch: "Radar de Licitações",
     quotations: "Orçamentos",
     commercialProposals: "Propostas comerciais",
-    suppliers: "Fornecedores",
     cashflow: "Fluxo de Caixa",
     users: "Usuários",
-    designSystem: "Design System",
     organizationDocuments: "Kit de Documentos",
   };
   if (compact || page === "home") return [{ label: topLevelLabels[page] || topLevelLabels.home }];
@@ -4791,22 +5126,110 @@ function creatorTagMarkup(record) {
 
 function updateAccessInterface() {
   const showUserManagement = isCurrentUserAdmin();
-  const showDesignSystemAccess = showUserManagement && GLL_CONFIG.designSystemEnabled !== false;
   refs.navUsersButton.classList.toggle("hidden", !showUserManagement);
   refs.navUsersButton.disabled = !showUserManagement;
   refs.navUsersButton.setAttribute("aria-hidden", String(!showUserManagement));
-  refs.navDesignSystemButton.classList.toggle("hidden", !showDesignSystemAccess);
-  refs.navDesignSystemButton.disabled = !showDesignSystemAccess;
-  refs.navDesignSystemButton.setAttribute("aria-hidden", String(!showDesignSystemAccess));
-  refs.navDesignSystemButton.setAttribute("aria-disabled", String(!showDesignSystemAccess));
   updateWorkspaceSummary();
+}
+
+let availableOrganizations = [];
+let organizationMenuClose = null;
+let organizationFormDirty = false;
+
+function promptOrganizationSelection(organizations) {
+  return new Promise((resolve) => {
+    const dialog = $("organizationChoiceDialog");
+    const list = $("organizationChoiceList");
+    list.replaceChildren();
+    const finish = (org) => {
+      dialog.removeEventListener("close", cancel);
+      $("cancelOrganizationChoice").onclick = null;
+      dialog.close();
+      resolve(org);
+    };
+    const cancel = () => finish(null);
+    dialog.addEventListener("close", cancel, { once: true });
+    $("cancelOrganizationChoice").onclick = cancel;
+    for (const org of organizations) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiet-action";
+      button.textContent = `${org.name} · ${org.role}`;
+      button.addEventListener("click", () => finish(org), { once: true });
+      list.append(button);
+    }
+    dialog.showModal();
+  });
+}
+
+function bindOrganizationSwitcher() {
+  organizationMenuClose = mountOrganizationMenu({
+    button: refs.workspaceSwitchButton, menu: $("organizationMenu"),
+    getOrganizations: () => availableOrganizations,
+    getActiveId: () => appState.currentOrganizationId,
+    onSelect: (id) => withBlockingLoading(() => switchOrganization(id), "Trocando organização…")(),
+  });
+  const markDirty = (event) => {
+    const field = event.target;
+    if (field.closest("form") && !["search", "button", "submit", "hidden"].includes(field.type)) organizationFormDirty = true;
+  };
+  refs.appView.addEventListener("input", markDirty);
+  refs.appView.addEventListener("change", markDirty);
+}
+
+async function switchOrganization(id) {
+  if (!appState.authenticated || id === appState.currentOrganizationId || !(store instanceof SupabaseStore)) return;
+  if (store.organizationRequests?.pendingWrites) throw new Error("Aguarde a conclusão das operações antes de trocar de organização.");
+  if (organizationFormDirty && !window.confirm("Há alterações que podem não estar salvas. Descartar e trocar de organização?")) return;
+  const previousId = appState.currentOrganizationId;
+  const userId = appState.currentUserAuthId;
+  const email = appState.currentUserEmail;
+  const createdAt = appState.currentUserCreatedAt;
+  const policy = readSessionPolicy();
+  try {
+    const { organizations } = await store.listMyOrganizations();
+    availableOrganizations = organizations;
+    updateWorkspaceSummary();
+    if (!organizations.some((org) => org.organization_id === id)) throw new Error("O vínculo não está mais disponível.");
+    const selected = await store.selectMyOrganization(id);
+    store.setOrganization(id);
+    const profile = await store.getOrganizationProfile();
+    if (profile?.auth_user_id !== userId || profile.organization_id !== id) throw new Error("Não foi possível confirmar o vínculo.");
+    // Close the previous organization's features with their own request context.
+    store.setOrganization(previousId);
+    resetAuthenticatedView({ showLogin: false });
+    store.setOrganization(id);
+    if (policy) writeSessionPolicy(policy);
+    organizationFormDirty = false;
+    const url = new URL(window.location.href);
+    for (const key of ["licitacao", "orcamento", "usuario", "novo"]) url.searchParams.delete(key);
+    url.searchParams.set("page", PAGE_ROUTE_NAMES.home);
+    window.history.replaceState({}, "", url.pathname + url.search);
+    rememberTabOrganization(window.sessionStorage, organizationPreferenceKey(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment, userId), id);
+    await enterAuthenticatedView({ ...profile, email, organization: profile.organization || { id, name: selected.name } }, createdAt, userId);
+  } catch (error) {
+    store.setOrganization(previousId);
+    try {
+      const profile = await store.getOrganizationProfile();
+      if (profile?.auth_user_id !== userId || profile.organization_id !== previousId) throw error;
+    } catch {
+      resetAuthenticatedView();
+      setLoginMessage("Não foi possível confirmar o acesso. Entre novamente.");
+      return;
+    }
+    throw error;
+  }
 }
 
 function updateWorkspaceSummary() {
   const organizationName = appState.currentOrganizationName || "Organização";
+  const canSwitch = appState.authenticated && availableOrganizations.length > 1;
+  if (!canSwitch) organizationMenuClose?.();
   refs.workspaceName.textContent = organizationName;
   refs.workspaceSummary.title = organizationName;
-  refs.workspaceSummary.setAttribute("aria-label", `Espaço de trabalho: ${organizationName}`);
+  refs.workspaceSwitchButton.hidden = !canSwitch;
+  refs.workspaceChevron.hidden = !canSwitch;
+  refs.workspaceSwitchButton.setAttribute("aria-label", `Selecionar organização. Atual: ${organizationName}`);
   refs.workspaceInitial.textContent = organizationInitials(appState.currentOrganizationName);
   truncateWorkspaceName();
 }
@@ -4835,11 +5258,10 @@ if (typeof ResizeObserver === "function") {
   workspaceNameResizeObserver.observe(refs.workspaceName);
 }
 
-const DATA_KEYS = ["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations", "suppliers", "supplierProducts"];
+const DATA_KEYS = ["bids", "items", "documents", "failureHistory", "statusHistory", "bidActivity", "quotations", "quotationItems", "users", "userInvitations"];
 const LIVE_RESOURCE_TABLES = new Set([
   "bids", "items", "documents", "failure_history", "bid_status_history", "bid_activity",
-  "quotations", "quotation_items", "app_users", "app_user_invitations", "suppliers",
-  "supplier_products", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
+  "quotations", "quotation_items", "app_users", "app_user_invitations", "user_notification_states", "bid_item_fulfillments", "bid_item_commitments",
   "bid_item_deliveries", "bid_item_invoices",
 ]);
 const BID_DETAIL_PAGES = new Set(["items", "documents", "billing", "failures", "edit"]);
@@ -4848,6 +5270,7 @@ let sessionEpoch = 0;
 let dataRequest = 0;
 let liveSubscriptionRequest = 0;
 let liveChannel = null;
+let liveClient = null;
 let chatBroadcastChannel = null;
 let mentionBroadcastChannel = null;
 let messageReconcileTimer = null;
@@ -4909,8 +5332,6 @@ function selectedDataSignature(data) {
     data.failureHistory.find((row) => Number(row.id) === Number(appState.currentFailureId)),
     data.quotations.find((row) => Number(row.id) === Number(appState.currentQuotationId)),
     data.quotationItems.find((row) => Number(row.id) === Number(appState.currentQuotationItemId)),
-    data.suppliers.find((row) => Number(row.id) === Number(appState.currentSupplierId)),
-    data.supplierProducts.find((row) => Number(row.id) === Number(appState.currentSupplierProductId)),
   ]);
 }
 
@@ -4928,8 +5349,6 @@ function visibleRealtimeResources() {
       .forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "quotations") {
     ["quotations", "quotation_items"].forEach((resource) => resources.add(resource));
-  } else if (appState.activePage === "suppliers") {
-    ["suppliers", "supplier_products"].forEach((resource) => resources.add(resource));
   } else if (appState.activePage === "users") {
     ["app_users", "app_user_invitations"].forEach((resource) => resources.add(resource));
   }
@@ -4966,13 +5385,18 @@ function handleOrganizationDataChanged(event = null) {
   const resource = payload.resource || event?.resource;
   const bidId = payload.bidId || event?.bidId;
   const messageId = payload.messageId || event?.messageId;
+  if (!resource || resource === "organization_messages" || resource === "organization_message") {
+    organizationChat.refreshFromBroadcast?.();
+  }
   if (resource !== "bid_process_messages") {
+    if (!resource) void bidFollowupFeature.refreshNotifications({ notifyRecent: true }).catch(() => {});
     scheduleLiveRefresh(event);
     return;
   }
   if (bidId) bidFollowupFeature.handleIncomingMessage({ bidId });
-  if (messageId) {
-    void bidFollowupFeature.refreshNotifications({ notifyMessageId: messageId }).catch(() => {
+  else void bidFollowupFeature.reconcile?.().catch(() => {});
+  {
+    void bidFollowupFeature.refreshNotifications({ notifyMessageId: messageId, notifyRecent: true }).catch(() => {
       console.warn("Não foi possível atualizar as notificações de menção no chat do edital.");
     });
   }
@@ -5019,10 +5443,6 @@ function normalizeLiveRows(resource, rows) {
         .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
     case "quotation_items":
       return rows.map(normalizeQuotationItemRecord).sort((a, b) => Number(a.item_number || 0) - Number(b.item_number || 0));
-    case "suppliers":
-      return rows.map(normalizeSupplierRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-    case "supplier_products":
-      return rows.map(normalizeSupplierProductRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
     default:
       return rows;
   }
@@ -5081,13 +5501,29 @@ async function fetchLiveResource(resource) {
       return null;
     }
     case "app_users": {
-      const profile = await store.getUser(appState.currentUserEmail);
+      let profile;
+      try { profile = await store.getUser(appState.currentUserEmail); }
+      catch (error) {
+        if (store.organizationId && ["42501", "PGRST301"].includes(error.code)) {
+          await recoverOrganizationAccess();
+          return { accessRevoked: true };
+        }
+        throw error;
+      }
       if (!profile || profile.access_revoked_at || (profile.auth_access_status && profile.auth_access_status !== "active")) {
+        if (store.organizationId) {
+          await recoverOrganizationAccess();
+          return { accessRevoked: true };
+        }
         resetAuthenticatedView();
         setLoginMessage("Seu acesso não está mais disponível. Entre novamente ou contate o administrador.");
         return { accessRevoked: true };
       }
       if (appState.currentOrganizationId && profile.organization_id !== appState.currentOrganizationId) {
+        if (store.organizationId) {
+          await recoverOrganizationAccess();
+          return { accessRevoked: true };
+        }
         resetAuthenticatedView();
         setLoginMessage("A organização vinculada à sua conta foi alterada. Entre novamente para continuar.");
         return { accessRevoked: true };
@@ -5110,12 +5546,6 @@ async function fetchLiveResource(resource) {
         .sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b), "pt-BR"));
       return [result("userInvitations", invitations), result("users", visibleUsers)];
     }
-    case "suppliers":
-      if (page === "suppliers") return result("suppliers", normalizeLiveRows(resource, await liveRows("suppliers")));
-      return null;
-    case "supplier_products":
-      if (page === "suppliers") return result("supplierProducts", normalizeLiveRows(resource, await liveRows("supplier_products")));
-      return null;
     case "user_notification_states":
       return { notificationIds: normalizeNotificationDismissalIds(await store.getDismissedNotificationIds(appState.currentUserAuthId)) };
     case "bid_item_fulfillments":
@@ -5135,7 +5565,6 @@ function renderLiveUpdates(resources) {
     renderDetails();
     renderQuotations();
   }
-  if ((keys.has("suppliers") || keys.has("supplierProducts")) && appState.activePage === "suppliers") renderSuppliers();
   if (appState.activePage === "billing" && ["bids", "items", "quotations", "quotationItems"].some((key) => keys.has(key))) {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
   }
@@ -5238,6 +5667,7 @@ async function startLiveUpdates() {
   if (!store.requiresAuthenticationBeforeData) return;
   const request = ++liveSubscriptionRequest;
   const client = store.client;
+  liveClient = client;
   const organizationId = appState.currentOrganizationId;
   const epoch = sessionEpoch;
   const userId = appState.currentUserAuthId;
@@ -5259,28 +5689,17 @@ async function startLiveUpdates() {
   organizationDocumentAlertsTimer = setInterval(() => {
     if (!document.hidden) void refreshOrganizationDocumentAlerts();
   }, 5 * 60 * 1000);
-  // Postgres Changes remains dedicated to chat; application data uses the private org Broadcast below.
-  liveChannel = client.channel("gll-data-updates", { config: { broadcast: { self: false } } })
-    .on("postgres_changes", {
-      event: "INSERT",
-      schema: "public",
-      table: "organization_messages",
-      filter: `organization_id=eq.${appState.currentOrganizationId}`,
-    }, (event) => { if (current()) organizationChat.handleIncomingMessage(event); })
-    .subscribe((status, error) => {
-      if (!current()) return;
-      if (status === "SUBSCRIBED") {
-        scheduleLiveRefresh();
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        console.warn("A conexão Realtime do GLL falhou.", status, error);
-      }
-    });
+  // Private broadcasts are authorized by organization topic. Refetch via scoped HTTP.
   if (organizationId) {
     chatBroadcastChannel = client.channel(`organization:${organizationId}`, {
       config: { private: true, broadcast: { self: false } },
     })
       .on("broadcast", { event: "organization-data-changed" }, (event) => { if (current()) handleOrganizationDataChanged(event); })
-      .on("broadcast", { event: "organization-message-inserted" }, (event) => { if (current()) organizationChat.handleIncomingMessage(event); })
+      .on("broadcast", { event: "organization-message-inserted" }, (event) => {
+        if (!current()) return;
+        if (event?.payload?.organization_id === organizationId) organizationChat.handleIncomingMessage(event);
+        organizationChat.refreshFromBroadcast?.();
+      })
       .subscribe((status, error) => {
         if (!current()) return;
         if (status === "SUBSCRIBED") {
@@ -5308,7 +5727,11 @@ async function startLiveUpdates() {
       }
     });
   }
-  messageReconcileTimer = setInterval(() => { void reconcileMessages(); }, 30_000);
+  messageReconcileTimer = setInterval(() => {
+    if (!current()) return;
+    void reconcileMessages();
+    void verifyCurrentUserAccess().catch(() => {});
+  }, 30_000);
   void reconcileMessages();
   window.addEventListener("online", handleMessageVisibility);
   document.addEventListener("visibilitychange", handleMessageVisibility);
@@ -5326,15 +5749,16 @@ function stopLiveUpdates() {
   pendingLiveResources.clear();
   liveReconciliationPending = false;
   backgroundRefreshActive = false;
-  if (liveChannel) void store.client.removeChannel(liveChannel);
+  if (liveChannel) void liveClient.removeChannel(liveChannel);
   liveChannel = null;
   if (organizationDocumentAlertsTimer) clearInterval(organizationDocumentAlertsTimer);
   organizationDocumentAlertsTimer = null;
-  if (chatBroadcastChannel) void store.client.removeChannel(chatBroadcastChannel);
+  if (chatBroadcastChannel) void liveClient.removeChannel(chatBroadcastChannel);
   chatBroadcastChannel = null;
   organizationChat.stopUnreadTracking();
-  if (mentionBroadcastChannel) void store.client.removeChannel(mentionBroadcastChannel);
+  if (mentionBroadcastChannel) void liveClient.removeChannel(mentionBroadcastChannel);
   mentionBroadcastChannel = null;
+  liveClient = null;
   clearInterval(messageReconcileTimer);
   messageReconcileTimer = null;
   messageReconcileFlight = null;
@@ -5353,7 +5777,7 @@ async function reloadData({ background = false } = {}) {
   const rows = await Promise.all([
     store.getAll("bids"), store.getAll("items"), store.getAll("documents"),
     store.getAll("failure_history"), store.getAll("quotations"), store.getAll("quotation_items"),
-    store.getUsers(), store.getAll("suppliers"), store.getAll("supplier_products"), store.getAll("bid_status_history"), store.getBidActivity(),
+    store.getUsers(), store.getAll("bid_status_history"), store.getBidActivity(),
     store.getDismissedNotificationIds(appState.currentUserAuthId),
     store instanceof SupabaseStore && isCurrentUserAdmin()
       ? store.getUserInvitations().catch(() => {
@@ -5382,11 +5806,11 @@ async function reloadData({ background = false } = {}) {
     .map(normalizeFailureRecord)
     .filter((failure) => visibleBidIds.has(failure.bid_id))
     .sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
-  next.statusHistory = (rows[9] || [])
+  next.statusHistory = (rows[7] || [])
     .map(normalizeStatusHistoryRecord)
     .filter((entry) => visibleBidIds.has(entry.bid_id))
     .sort((a, b) => String(b.changed_at).localeCompare(String(a.changed_at)));
-  next.bidActivity = (rows[10] || []).filter((entry) => visibleBidIds.has(entry.bid_id));
+  next.bidActivity = (rows[8] || []).filter((entry) => visibleBidIds.has(entry.bid_id));
   next.quotations = rows[4]
     .map(normalizeQuotationRecord)
     .filter((quotation) => !quotation.deleted_at)
@@ -5394,9 +5818,7 @@ async function reloadData({ background = false } = {}) {
   next.quotationItems = rows[5]
     .map(normalizeQuotationItemRecord)
     .sort((a, b) => Number(a.item_number || 0) - Number(b.item_number || 0));
-  next.suppliers = rows[7].map(normalizeSupplierRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  next.supplierProducts = (rows[8] || []).map(normalizeSupplierProductRecord).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  next.userInvitations = rows[12] || [];
+  next.userInvitations = rows[10] || [];
   const unfinishedInvitationEmails = new Set(next.userInvitations
     .filter((invitation) => invitation.status !== "completed")
     .map((invitation) => normalizeEmail(invitation.email)));
@@ -5434,7 +5856,6 @@ async function reloadData({ background = false } = {}) {
   renderBids();
   renderDetails();
   renderQuotations();
-  renderSuppliers();
   renderUsers();
   if (appState.activePage === "billing") {
     void billingFeature.refresh().catch((error) => showToast(error.message, "error"));
@@ -5554,13 +5975,10 @@ function setPage(page, options = {}) {
   const showUserProfile = page === "userProfile";
   const showCompanyData = page === "companyData";
   const showOrganizationDocuments = page === "organizationDocuments";
-  const showDesignSystem = page === "designSystem";
-  const showSuppliers = page === "suppliers";
   const showDeclarations = declarationPages.includes(page);
   const showCommercialProposals = page === "commercialProposals";
   const showCashflow = page === "cashflow";
   const showRadarSearch = page === "radarSearch";
-  $("suppliersPage").classList.toggle("hidden", !showSuppliers);
   refs.declarationsPage.classList.toggle("hidden", !showDeclarations);
   refs.commercialProposalsPage.classList.toggle("hidden", !showCommercialProposals);
   const showQuotations = page === "quotations";
@@ -5568,14 +5986,13 @@ function setPage(page, options = {}) {
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
-  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
+  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
   refs.cashflowPage.classList.toggle("hidden", !showCashflow);
   refs.radarSearchPage.classList.toggle("hidden", !showRadarSearch);
   refs.usersPage.classList.toggle("hidden", !showUsers);
   refs.userProfilePage.classList.toggle("hidden", !showUserProfile);
   refs.companyDataPage.classList.toggle("hidden", !showCompanyData);
   refs.organizationDocumentsPage.classList.toggle("hidden", !showOrganizationDocuments);
-  refs.designSystemPage.classList.toggle("hidden", !showDesignSystem);
   refs.quotationsPage.classList.toggle("hidden", !showQuotations);
   refs.homePage.classList.toggle("hidden", !showHome);
   refs.bidCatalogPage.classList.toggle("hidden", !showCatalog);
@@ -5588,7 +6005,7 @@ function setPage(page, options = {}) {
   refs.bidHistoryPanel.classList.toggle("hidden", page !== "history");
   refs.billingPanel.classList.toggle("hidden", page !== "billing");
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
-  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
+  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
   refs.itemsTabButton.classList.toggle("active", page === "items");
   refs.documentsTabButton.classList.toggle("active", page === "documents");
   refs.bidHistoryTabButton.classList.toggle("active", page === "history");
@@ -5601,8 +6018,8 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showRadarSearch ? "radarSearch" : showOrganizationDocuments ? "organizationDocuments" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData || showDesignSystem ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
-  const activeNavigationPage = ["companyData", "designSystem"].includes(page) ? page : primaryPage;
+  const primaryPage = showRadarSearch ? "radarSearch" : showOrganizationDocuments ? "organizationDocuments" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
+  const activeNavigationPage = page === "companyData" ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.navigationPage === activeNavigationPage);
@@ -5619,13 +6036,11 @@ function setPage(page, options = {}) {
   if (!showCashflow) cashflowFeature.hide();
   if (page === "billing") void billingFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showCashflow) void cashflowFeature.showPage().catch((error) => showToast(error.message, "error"));
-  if (showSuppliers) renderSuppliers();
   if (showDeclarations) void declarationsFeature.showPage(page).catch((error) => showToast(error.message, "error"));
   if (showCommercialProposals) void commercialProposalsFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showCompanyData) void companyDataFeature.showPage().catch((error) => showToast(error.message, "error"));
   if (showOrganizationDocuments) void organizationDocumentsFeature.showPage();
   if (showRadarSearch) void radarSearchFeature.showPage().catch((error) => showToast(error.message, "error"));
-  if (showDesignSystem) window.GLLDesignSystem?.mountCatalog(refs.designSystemCatalog);
   writeNavigationRoute(page, options.history || "push");
   if (page === "history") void loadBidHistoryPage(bidHistoryState.page);
   if (liveChannel || chatBroadcastChannel) scheduleLiveRefresh();
@@ -6791,14 +7206,17 @@ function renderBidAttachment(bid) {
   refs.editalFile.disabled = isUploading || attachments.length >= MAX_EDITAL_FILES;
   const actionDisabled = isUploading ? " disabled" : "";
   const attachmentMarkup = attachments.length
-    ? attachments.map((attachment, index) => `
+    ? attachments.map((attachment, index) => {
+      const downloadKey = `bid:${attachment.path}`;
+      return `
       <div class="attachment-panel">
         <span><strong>${escapeHtml(attachment.name)}</strong><small>${formatFileSize(attachment.size)}</small></span>
         <span class="attachment-actions">
-          <button class="quiet-action compact-action" type="button" data-attachment-action="download" data-attachment-index="${index}"${actionDisabled}>Baixar</button>
+          <button class="quiet-action compact-action" type="button" data-attachment-action="download" data-attachment-index="${index}" ${downloadButtonAttributes(downloadKey, { disabled: isUploading })}>${downloadButtonContent(downloadKey, "Baixar")}</button>
           <button class="danger-action compact-action" type="button" data-attachment-action="delete" data-attachment-index="${index}"${actionDisabled}>Remover</button>
         </span>
-      </div>`).join("")
+      </div>`;
+    }).join("")
     : isUploading ? "" : `<div class="empty-state compact-empty">Nenhum arquivo anexado.</div>`;
   const uploadMarkup = isUploading
     ? `<div class="attachment-upload-status" role="status">
@@ -6893,34 +7311,23 @@ function removePublicSessionLink() {
   showToast("Link removido. Salve o edital para confirmar.");
 }
 
-async function handleBidAttachmentAction(event) {
-  refs.bidFormError.textContent = "";
+async function handleBidAttachmentAction(button) {
   if (bidAttachmentUploadPromise) return;
-  const button = event.target.closest("[data-attachment-action]");
-  if (!button) return;
   const bid = appState.bids.find((row) => row.id === appState.currentBidId);
   const attachment = normalizeBidAttachments(bid)[Number(button.dataset.attachmentIndex)];
   if (!attachment) {
-    refs.bidFormError.textContent = "Arquivo do edital não encontrado.";
-    return;
+    throw new Error("Arquivo do edital não encontrado.");
   }
-  button.disabled = true;
-  try {
-    const blob = await store.downloadBidAttachment(attachment);
-    const objectUrl = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = attachment.name || "edital";
-    document.body.append(anchor);
-    anchor.click();
-    anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    showToast("Download do edital iniciado.");
-  } catch (error) {
-    refs.bidFormError.textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
+  const blob = await store.downloadBidAttachment(attachment);
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = attachment.name || "edital";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  showToast("Download do edital iniciado.");
 }
 
 function requestDeleteBidAttachment(button) {
@@ -7611,314 +8018,6 @@ function currentQuotation() {
   return appState.quotations.find((quotation) => Number(quotation.id) === Number(appState.currentQuotationId)) || null;
 }
 
-
-function supplierSearchText(value) {
-  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
-}
-
-function parseSupplierTags(value) {
-  const seen = new Set();
-  return String(value).split(/[,;\n]/).map((tag) => tag.trim()).filter((tag) => {
-    const key = supplierSearchText(tag);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
-function clearSupplierForm() {
-  $("supplierForm").reset();
-  $("supplierId").value = "";
-  $("supplierFormTitle").textContent = "Novo fornecedor";
-  $("supplierMessage").textContent = "";
-}
-
-function openSupplierModal(record = null) {
-  clearSupplierForm();
-  if (record) {
-    $("supplierId").value = record.id;
-    $("supplierName").value = record.name;
-    $("supplierWebsite").value = record.website;
-    $("supplierContact").value = record.contact;
-    $("supplierTags").value = record.tags.join(", ");
-    $("supplierFormTitle").textContent = "Editar fornecedor";
-  }
-  if (!refs.supplierModal.open) refs.supplierModal.showModal();
-  requestAnimationFrame(() => $("supplierName").focus());
-}
-
-function closeSupplierModal() {
-  if (refs.supplierModal.open) refs.supplierModal.close();
-  clearSupplierForm();
-}
-
-async function saveSupplier(event) {
-  event.preventDefault();
-  $("supplierMessage").textContent = "";
-  const record = {
-    name: $("supplierName").value.trim(),
-    website: $("supplierWebsite").value.trim(),
-    contact: $("supplierContact").value.trim(),
-    tags: parseSupplierTags($("supplierTags").value),
-  };
-  try {
-    if (!record.name) throw new Error("Informe o nome do fornecedor.");
-    if (record.website && !/^https?:\/\//i.test(record.website)) throw new Error("Informe um site iniciado por https:// ou http://.");
-    const savedId = await store.saveSupplier(record, $("supplierId").value);
-    appState.currentSupplierId = savedId;
-    await reloadData();
-    closeSupplierModal();
-    showToast("Fornecedor salvo com sucesso.");
-  } catch (error) {
-    $("supplierMessage").textContent = error.message || "Não foi possível salvar o fornecedor. Tente novamente.";
-  }
-}
-
-function currentSupplier() {
-  return appState.suppliers.find((supplier) => Number(supplier.id) === Number(appState.currentSupplierId)) || null;
-}
-
-function currentSupplierProducts() {
-  if (!appState.currentSupplierId) return [];
-  return appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(appState.currentSupplierId));
-}
-
-function supplierInitials(name) {
-  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  return (parts.length === 1 ? parts[0].slice(0, 2) : `${parts[0][0]}${parts.at(-1)[0]}`).toLocaleUpperCase("pt-BR");
-}
-
-function supplierTagsMarkup(tags, maximum = Infinity) {
-  const visible = tags.slice(0, maximum);
-  const hidden = tags.length - visible.length;
-  return visible.map((tag) => `<span class="supplier-tag">${escapeHtml(tag)}</span>`).join("")
-    + (hidden > 0 ? `<span class="supplier-tag">+${hidden}</span>` : "");
-}
-
-function populateSupplierTagFilters() {
-  const selectedSupplierTag = refs.supplierTagFilter.value;
-  const allTags = [...new Set([
-    ...appState.suppliers.flatMap((supplier) => supplier.tags),
-    ...appState.supplierProducts.flatMap((product) => product.tags),
-  ])].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  refs.supplierTagFilter.innerHTML = `<option value="">Todas as tags</option>${allTags.map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("")}`;
-  if (allTags.includes(selectedSupplierTag)) refs.supplierTagFilter.value = selectedSupplierTag;
-}
-
-function renderSupplierContact(supplier) {
-  const parts = String(supplier.contact || "").split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
-  const website = /^https?:\/\//i.test(supplier.website)
-    ? `<a href="${escapeHtml(supplier.website)}" target="_blank" rel="noopener noreferrer">◎ ${escapeHtml(supplier.website)}</a>`
-    : "";
-  const contacts = parts.map((part) => {
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part)) return `<a href="mailto:${escapeHtml(part)}">✉ ${escapeHtml(part)}</a>`;
-    if (/^[+()\d\s-]{8,}$/.test(part)) return `<a href="tel:${escapeHtml(part.replace(/[^+\d]/g, ""))}">⌕ ${escapeHtml(part)}</a>`;
-    return `<span>● ${escapeHtml(part)}</span>`;
-  }).join("");
-  refs.supplierContactLinks.innerHTML = website + contacts || `<span>Contato não informado</span>`;
-}
-
-function renderSuppliers() {
-  populateSupplierTagFilters();
-  const terms = supplierSearchText($("supplierSearch").value).trim().split(/\s+/).filter(Boolean);
-  const selectedTag = supplierSearchText(refs.supplierTagFilter.value);
-  const productCounts = new Map(appState.suppliers.map((supplier) => [Number(supplier.id), appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(supplier.id)).length]));
-  const rows = appState.suppliers.filter((supplier) => {
-    const products = appState.supplierProducts.filter((product) => Number(product.supplier_id) === Number(supplier.id));
-    const searchable = supplierSearchText([
-      supplier.name,
-      supplier.website,
-      supplier.contact,
-      ...supplier.tags,
-      ...products.flatMap((product) => [product.name, product.sku, product.model, product.manufacturer, ...product.tags]),
-    ].join(" "));
-    const tags = [...supplier.tags, ...products.flatMap((product) => product.tags)].map(supplierSearchText);
-    return terms.every((term) => searchable.includes(term)) && (!selectedTag || tags.includes(selectedTag));
-  });
-  const sortMode = refs.supplierSort.value;
-  rows.sort((a, b) => sortMode === "products-desc"
-    ? productCounts.get(Number(b.id)) - productCounts.get(Number(a.id)) || a.name.localeCompare(b.name, "pt-BR")
-    : sortMode === "products-asc"
-      ? productCounts.get(Number(a.id)) - productCounts.get(Number(b.id)) || a.name.localeCompare(b.name, "pt-BR")
-      : a.name.localeCompare(b.name, "pt-BR"));
-  $("supplierCount").textContent = `${rows.length} ${rows.length === 1 ? "fornecedor" : "fornecedores"}`;
-  refs.suppliersList.innerHTML = rows.length
-    ? rows.map((supplier) => `<button class="supplier-list-card ${Number(supplier.id) === Number(appState.currentSupplierId) ? "active" : ""}" type="button" data-supplier-id="${supplier.id}">
-        <span class="supplier-avatar" aria-hidden="true">${escapeHtml(supplierInitials(supplier.name))}</span>
-        <span class="supplier-card-copy"><strong>${escapeHtml(supplier.name)}</strong><small>${productCounts.get(Number(supplier.id))} ${productCounts.get(Number(supplier.id)) === 1 ? "produto" : "produtos"}</small><span class="supplier-tags">${supplierTagsMarkup(supplier.tags, 3)}</span></span>
-        <span class="supplier-card-chevron" aria-hidden="true">›</span>
-      </button>`).join("")
-    : `<div class="empty-state compact-empty">${appState.suppliers.length ? "Nenhum fornecedor encontrado." : "Nenhum fornecedor cadastrado."}</div>`;
-  if (!currentSupplier() && rows.length) appState.currentSupplierId = Number(rows[0].id);
-  renderSupplierDetail();
-}
-
-function renderSupplierDetail() {
-  const supplier = currentSupplier();
-  refs.supplierEmptyDetail.classList.toggle("hidden", Boolean(supplier));
-  refs.supplierDetailContent.classList.toggle("hidden", !supplier);
-  if (!supplier) return;
-  refs.supplierDetailAvatar.textContent = supplierInitials(supplier.name);
-  refs.supplierDetailName.textContent = supplier.name;
-  refs.supplierDetailSubtitle.textContent = supplier.tags[0] ? `Fornecedor de ${supplier.tags[0].toLocaleLowerCase("pt-BR")}` : "Fornecedor cadastrado";
-  refs.supplierDetailTags.innerHTML = supplierTagsMarkup(supplier.tags, 10) || `<span class="supplier-tag">Sem tags</span>`;
-  renderSupplierContact(supplier);
-  renderSupplierProducts();
-}
-
-function populateSupplierProductTagFilter(products) {
-  const selected = refs.supplierProductTagFilter.value;
-  const tags = [...new Set(products.flatMap((product) => product.tags))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  refs.supplierProductTagFilter.innerHTML = `<option value="">Todas as tags</option>${tags.map((tag) => `<option value="${escapeHtml(tag)}">${escapeHtml(tag)}</option>`).join("")}`;
-  if (tags.includes(selected)) refs.supplierProductTagFilter.value = selected;
-}
-
-function renderSupplierProducts() {
-  const products = currentSupplierProducts();
-  populateSupplierProductTagFilter(products);
-  const terms = supplierSearchText(refs.supplierProductSearch.value).trim().split(/\s+/).filter(Boolean);
-  const selectedTag = supplierSearchText(refs.supplierProductTagFilter.value);
-  const visible = products.filter((product) => {
-    const searchable = supplierSearchText([product.name, product.sku, product.model, product.manufacturer, product.technical_text, ...product.tags].join(" "));
-    return terms.every((term) => searchable.includes(term)) && (!selectedTag || product.tags.map(supplierSearchText).includes(selectedTag));
-  });
-  refs.supplierProductTotal.textContent = String(products.length);
-  refs.supplierProductsStatus.textContent = `Mostrando ${visible.length} de ${products.length} ${products.length === 1 ? "produto" : "produtos"}`;
-  refs.supplierProductsTableBody.innerHTML = visible.length
-    ? visible.map((product) => `<tr class="supplier-product-row" data-supplier-product-id="${product.id}" tabindex="0">
-        <td><span class="supplier-product-name"><strong>${escapeHtml(product.name)}</strong><small>${product.sku ? `SKU: ${escapeHtml(product.sku)}` : "SKU não informado"}</small></span></td>
-        <td><div class="supplier-product-tags">${supplierTagsMarkup(product.tags, 3)}</div></td>
-        <td><strong>${money(product.average_price)}</strong></td>
-        <td><div class="supplier-product-actions"><button class="supplier-product-icon-action" type="button" data-edit-supplier-product="${product.id}" aria-label="Editar ${escapeHtml(product.name)}">✎</button><button class="supplier-product-icon-action danger" type="button" data-delete-supplier-product="${product.id}" aria-label="Excluir ${escapeHtml(product.name)}">♲</button></div></td>
-      </tr>`).join("")
-    : `<tr><td colspan="4"><div class="empty-state compact-empty">${products.length ? "Nenhum produto encontrado." : "Nenhum produto cadastrado para este fornecedor."}</div></td></tr>`;
-}
-
-function handleSupplierProductTableClick(event) {
-  const deleteButton = event.target.closest("[data-delete-supplier-product]");
-  if (deleteButton) {
-    event.stopPropagation();
-    void deleteSupplierProduct(Number(deleteButton.dataset.deleteSupplierProduct));
-    return;
-  }
-  const target = event.target.closest("[data-edit-supplier-product], [data-supplier-product-id]");
-  if (!target) return;
-  const id = Number(target.dataset.editSupplierProduct || target.dataset.supplierProductId);
-  const product = appState.supplierProducts.find((row) => Number(row.id) === id);
-  if (product) openSupplierProductModal(product);
-}
-
-function openSupplierProductModal(product = null) {
-  if (!currentSupplier()) return;
-  clearSupplierProductForm();
-  if (product) {
-    appState.currentSupplierProductId = product.id;
-    $("supplierProductId").value = product.id;
-    refs.supplierProductName.value = product.name;
-    refs.supplierProductSku.value = product.sku;
-    refs.supplierProductModel.value = product.model;
-    refs.supplierProductManufacturer.value = product.manufacturer;
-    refs.supplierProductTags.value = product.tags.join(", ");
-    refs.supplierProductAveragePrice.value = product.average_price ? money(product.average_price) : "";
-    refs.supplierProductTechnicalText.value = product.technical_text;
-    appState.supplierProductSpecificationsDraft = product.technical_specifications.map((item) => ({ ...item }));
-    refs.supplierProductModalTitle.textContent = "Editar produto";
-    refs.deleteSupplierProductButton.classList.remove("hidden");
-    renderSupplierProductSpecifications();
-  }
-  if (!refs.supplierProductModal.open) refs.supplierProductModal.showModal();
-  resizeTextarea(refs.supplierProductTechnicalText);
-  requestAnimationFrame(() => refs.supplierProductName.focus());
-}
-
-function closeSupplierProductModal() {
-  if (refs.supplierProductModal.open) refs.supplierProductModal.close();
-  clearSupplierProductForm();
-}
-
-function clearSupplierProductForm(options = {}) {
-  refs.supplierProductForm.reset();
-  appState.currentSupplierProductId = null;
-  appState.supplierProductSpecificationsDraft = [];
-  $("supplierProductId").value = "";
-  refs.supplierProductModalTitle.textContent = "Cadastrar produto";
-  refs.supplierProductFormError.textContent = "";
-  refs.deleteSupplierProductButton.classList.add("hidden");
-  renderSupplierProductSpecifications();
-  resizeTextarea(refs.supplierProductTechnicalText);
-  if (options.focus && refs.supplierProductModal.open) refs.supplierProductName.focus();
-}
-
-async function saveSupplierProduct(event) {
-  event.preventDefault();
-  refs.supplierProductFormError.textContent = "";
-  try {
-    const supplier = currentSupplier();
-    if (!supplier) throw new Error("Selecione um fornecedor.");
-    const name = refs.supplierProductName.value.trim();
-    if (!name) throw new Error("Informe o nome do produto.");
-    const averagePrice = parseDecimal(refs.supplierProductAveragePrice.value, "Preço médio", false);
-    await store.saveSupplierProduct(supplier.id, {
-      name,
-      sku: refs.supplierProductSku.value.trim(),
-      model: refs.supplierProductModel.value.trim(),
-      manufacturer: refs.supplierProductManufacturer.value.trim(),
-      technical_text: refs.supplierProductTechnicalText.value.trim(),
-      technical_specifications: normalizeTechnicalSpecifications(appState.supplierProductSpecificationsDraft),
-      tags: parseSupplierTags(refs.supplierProductTags.value),
-      average_price: averagePrice,
-    }, appState.currentSupplierProductId);
-    await reloadData();
-    closeSupplierProductModal();
-    showToast("Produto do fornecedor salvo.");
-  } catch (error) {
-    refs.supplierProductFormError.textContent = error.message || "Não foi possível salvar o produto.";
-  }
-}
-
-async function deleteSupplierProduct(productId) {
-  const product = appState.supplierProducts.find((row) => Number(row.id) === Number(productId));
-  if (!product || !confirm(`Excluir o produto ${product.name}?`)) return;
-  await store.deleteSupplierProduct(product.id);
-  if (Number(appState.currentSupplierProductId) === Number(product.id)) closeSupplierProductModal();
-  await reloadData();
-  showToast("Produto excluído.");
-}
-
-async function deleteCurrentSupplierProduct() {
-  if (appState.currentSupplierProductId) await deleteSupplierProduct(appState.currentSupplierProductId);
-}
-
-function addSupplierProductSpecification() {
-  appState.supplierProductSpecificationsDraft.push({ name: "", required: "", offered: "" });
-  refs.supplierProductSpecificationsSection.open = true;
-  renderSupplierProductSpecifications();
-  refs.supplierProductSpecificationsList.querySelector(`[data-supplier-specification-index="${appState.supplierProductSpecificationsDraft.length - 1}"][data-supplier-specification-field="name"]`)?.focus();
-}
-
-function updateSupplierProductSpecificationDraft(event) {
-  const input = event.target.closest("[data-supplier-specification-index][data-supplier-specification-field]");
-  if (!input) return;
-  const specification = appState.supplierProductSpecificationsDraft[Number(input.dataset.supplierSpecificationIndex)];
-  if (specification) specification[input.dataset.supplierSpecificationField] = input.value;
-}
-
-function handleSupplierProductSpecificationAction(event) {
-  const button = event.target.closest("[data-delete-supplier-specification]");
-  if (!button) return;
-  appState.supplierProductSpecificationsDraft.splice(Number(button.dataset.deleteSupplierSpecification), 1);
-  renderSupplierProductSpecifications();
-}
-
-function renderSupplierProductSpecifications() {
-  refs.supplierProductSpecificationsList.innerHTML = appState.supplierProductSpecificationsDraft.length
-    ? appState.supplierProductSpecificationsDraft.map((specification, index) => `<div class="quotation-specification-card">
-        <div class="quotation-specification-name-row"><label>Nome da especificação<input value="${escapeHtml(specification.name)}" data-supplier-specification-index="${index}" data-supplier-specification-field="name" placeholder="Ex.: Memória RAM" /></label><button class="quotation-delete-specification" type="button" data-delete-supplier-specification="${index}" aria-label="Excluir especificação ${index + 1}">🗑</button></div>
-        <div class="quotation-specification-values"><label>Requisito<input value="${escapeHtml(specification.required)}" data-supplier-specification-index="${index}" data-supplier-specification-field="required" placeholder="Ex.: Mínimo 12 GB" /></label><label>Produto ofertado<input value="${escapeHtml(specification.offered)}" data-supplier-specification-index="${index}" data-supplier-specification-field="offered" placeholder="Ex.: 16 GB" /></label></div>
-      </div>`).join("")
-    : `<p class="quotation-specifications-empty">Nenhuma especificação cadastrada.</p>`;
-}
 
 function currentQuotationItems() {
   if (!appState.currentQuotationId) return [];
@@ -9459,37 +9558,6 @@ function normalizeQuotationItemRecord(record) {
   };
 }
 
-function normalizeSupplierRecord(record) {
-  return {
-    id: record.id ? Number(record.id) : undefined,
-    name: String(record.name || "").trim(),
-    website: String(record.website || "").trim(),
-    contact: String(record.contact || "").trim(),
-    tags: parseSupplierTags(Array.isArray(record.tags) ? record.tags.join(",") : record.tags),
-    organization_id: record.organization_id || null,
-    created_at: record.created_at || timestampNow(),
-    updated_at: record.updated_at || timestampNow(),
-  };
-}
-
-function normalizeSupplierProductRecord(record) {
-  return {
-    id: record.id ? Number(record.id) : undefined,
-    supplier_id: Number(record.supplier_id),
-    organization_id: record.organization_id || null,
-    name: String(record.name || "").trim(),
-    sku: String(record.sku || "").trim(),
-    model: String(record.model || "").trim(),
-    manufacturer: String(record.manufacturer || "").trim(),
-    technical_text: String(record.technical_text || "").trim(),
-    technical_specifications: normalizeTechnicalSpecifications(record.technical_specifications),
-    tags: parseSupplierTags(Array.isArray(record.tags) ? record.tags.join(",") : record.tags),
-    average_price: Number(record.average_price || 0),
-    created_at: record.created_at || timestampNow(),
-    updated_at: record.updated_at || timestampNow(),
-  };
-}
-
 function normalizeSupplierEntry(value) {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -9877,7 +9945,10 @@ function hideToast() {
   if (next) showToast(next.message, next.tone, next.placement);
 }
 
-withBlockingLoading(main, "Verificando sessão…")().catch((error) => {
-  console.error(error);
-  alert(error.message);
+void main().catch(() => {
+  if (store.requiresAuthenticationBeforeData) showAuthBootstrapError();
+  else {
+    showLoginView();
+    setLoginMessage("Não foi possível iniciar o sistema. Tente novamente.");
+  }
 });

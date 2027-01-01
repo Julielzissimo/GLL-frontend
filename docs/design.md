@@ -21,7 +21,7 @@ Este documento é a referência oficial de UI/UX do frontend GLL. O Design Syste
 
 - `web/design-system/tokens.css`: fonte central de tokens e aliases compatíveis com o CSS legado.
 - `web/design-system/prototype-theme.css`: adaptação dos componentes HTML atuais à linguagem visual aprovada; é carregado no produto e no Storybook.
-- `web/design-system/components.js`: componentes e exemplos reutilizados pelo catálogo interno e pelo Storybook.
+- `web/design-system/components.js`: componentes e exemplos reutilizados pelo produto e pelo Storybook.
 - `web/design-system/design-system.css`: estilos exclusivos do catálogo e dos novos componentes documentados.
 - `stories/`: stories organizadas em Foundations, Components e Patterns.
 - `.storybook/`: configuração do Storybook para HTML/Vite, acessibilidade e viewports.
@@ -109,7 +109,7 @@ O catálogo inicial documenta componentes que já aparecem no GLL ou representam
 - Table;
 - Dialog de confirmação com escala de tamanhos e inventário dos diálogos em uso.
 
-Os novos estados de edital usam `STATUS_TONES` em `components.js`; a cor sempre acompanha um rótulo legível. Toasts e diálogos em uso devem ser registrados nos catálogos `TOAST_CATALOG` e `DIALOG_CATALOG` e exibidos tanto no Design System interno quanto nas stories. Ao alterar qualquer componente compartilhado, atualize sua story na mesma mudança.
+Os novos estados de edital usam `STATUS_TONES` em `components.js`; a cor sempre acompanha um rótulo legível. Toasts e diálogos em uso devem ser registrados nos catálogos `TOAST_CATALOG` e `DIALOG_CATALOG` e exibidos nas stories. Ao alterar qualquer componente compartilhado, atualize sua story na mesma mudança.
 
 Diálogos usam `--dialog-width-sm`, `--dialog-width-md`, `--dialog-width-lg` e `--dialog-width-xl`, além de `--dialog-shadow`; formulários e conteúdo longo podem escolher o tamanho pela tarefa, preservando a escala comum.
 
@@ -119,13 +119,17 @@ Os tooltips customizados usam o token `--gll-tooltip-background` de `tokens.css`
 
 ## Navegação principal
 
+### Identidade LiciGestão
+
+A marca atual, seus arquivos canônicos, variantes para fundos claros e escuros, versões monocromáticas, regras de futuras cores e favicon estão registrados em [Marca LiciGestão](brand.md). O catálogo visual usa os mesmos SVGs em **Foundations → Marca LiciGestão** no Storybook local.
+
 A navegação principal usa fundo verde floresta (`--gll-forest`) e texto claro. O item ativo tem fundo verde claro (`--gll-selection-bg`) e texto verde floresta; o hover usa uma superfície branca translúcida. A seleção, os botões, os campos, os badges e os estados de feedback usam os mesmos tokens semânticos.
 
 A marca no cabeçalho da sidebar usa o SVG `web/assets/gll-selo-integridade.svg`, com as cores de navegação já definidas em `tokens.css`. Quando a sidebar se reduz a ícones em tablets, use `web/assets/gll-selo-integridade-marca.svg`; ambos mantêm a ação do botão de voltar à visão geral e não substituem os ícones de navegação do registro central.
 
-As áreas são agrupadas em **Área de trabalho** (Visão geral, Licitações e Orçamentos), **Documentos** (Propostas comerciais e Declarações) e **Administração** (Fornecedores, Usuários, Configurações e Design System). Usuários e Design System seguem a regra atual de acesso de Administrador. Em homologação, Configurações mantém somente o submenu Dados da Empresa; a página Geral e os atalhos duplicados foram removidos. O Design System continua no item próprio da navegação.
+As áreas são agrupadas em **Área de trabalho** (Visão geral, Licitações e Orçamentos), **Documentos** (Propostas comerciais e Declarações) e **Administração** (Usuários e Configurações). Usuários segue a regra atual de acesso de Administrador. Em homologação, Configurações mantém somente o submenu Dados da Empresa; a página Geral e os atalhos duplicados foram removidos.
 
-A marca da barra lateral usa o lockup vetorial `web/assets/gll-brand.svg` e, na navegação compacta, o emblema `web/assets/gll-mark.svg`. A aba do navegador usa o mesmo selo de integridade em `web/assets/favicon.svg`, com PNG e ICO como alternativas para navegadores compatíveis.
+A aba mantém o título **LiciGestão** e usa o novo monograma L + G em `web/assets/favicon.svg`, com adaptação ao tema claro/escuro do navegador, e PNG/ICO como alternativas. As variantes da marca utilizam exclusivamente a paleta existente de `tokens.css`; sua presença não ativa um tema dark na aplicação.
 
 | Área | Ícone Lucide usado | Chave centralizada |
 | --- | --- | --- |
@@ -134,10 +138,8 @@ A marca da barra lateral usa o lockup vetorial `web/assets/gll-brand.svg` e, na 
 | Orçamentos | Clipboard List | `clipboardList` |
 | Propostas comerciais | File Text | `fileText` |
 | Declarações | File Check 2 | `fileCheck2` |
-| Fornecedores | Package | `package` |
 | Usuários | Users | `lucideUsers` |
 | Configurações | Settings 2 | `settings2` |
-| Design System | Book Open | `bookOpen` |
 | Abrir menu | Menu | `menu` |
 | Breadcrumb | Chevron Right | `chevronRight` |
 | Notificações | Bell | `bell` |
@@ -146,7 +148,7 @@ A marca da barra lateral usa o lockup vetorial `web/assets/gll-brand.svg` e, na 
 
 Todos os SVGs são fornecidos pelo registro central `GLLDesignSystem.ICONS` em `web/design-system/components.js`; não se adicionam dependências ou desenhos de ícone avulsos. A story [Navigation.stories.js](../stories/patterns/Navigation.stories.js) registra os grupos, os ícones e o estado ativo.
 
-O espaço de trabalho e suas iniciais vêm da organização da sessão autenticada. A navegação não apresenta uma contagem numérica junto a Licitações. Pesquisa abre a lista de licitações e foca seu campo de busca. O menu de notificações é calculado a partir de documentos pendentes e sessões próximas já carregados pelo GLL. A versão mobile abre a barra em painel lateral, com botão de fechar, scrim e fechamento por Escape nas notificações; em telas compactas de tablet a navegação reduz para ícones e mantém uma forma de abrir Configurações.
+O espaço de trabalho e suas iniciais vêm da organização da sessão autenticada. Para uma única organização, a identificação é estática. Com várias organizações, o controle permite abrir a lista e alternar a organização. A navegação não apresenta uma contagem numérica junto a Licitações. Pesquisa abre a lista de licitações e foca seu campo de busca. O menu de notificações é calculado a partir de documentos pendentes e sessões próximas já carregados pelo GLL. A versão mobile abre a barra em painel lateral, com botão de fechar, scrim e fechamento por Escape nas notificações; em telas compactas de tablet a navegação reduz para ícones e mantém uma forma de abrir Configurações.
 
 ## Regras de estado e interação
 
@@ -189,17 +191,9 @@ npm run build-storybook
 
 A saída `storybook-static/` é ignorada pelo Git e não é publicada pelo workflow do GitHub Pages.
 
-## Acesso dentro do GLL
+## Catálogo e segurança
 
-Em homologação, Administradores acessam **Design System** pelo item próprio da navegação. A rota canônica usa `?page=configuracoes%2Fdesign-system`, compatível com o roteamento existente por query string. Analistas são redirecionados para a Visão geral ao tentar abrir a rota diretamente. Em produção, `designSystemEnabled: false` oculta o item e redireciona tentativas de abrir a rota para a página inicial.
-
-O catálogo interno e o Storybook usam o mesmo `tokens.css`, `styles.css`, `design-system.css` e `components.js`.
-
-## Segurança
-
-O Storybook estático não é copiado para `web/`, `dist/homolog` ou GitHub Pages. Isso evita expor uma instância separada sem autenticação.
-
-O catálogo dentro do GLL segue a autenticação e a autorização de Administrador já usadas na SPA. Como o hosting é estático, arquivos CSS/JavaScript enviados ao navegador são públicos por natureza e a autorização de rota é executada no cliente. Nenhum segredo ou dado operacional deve ser colocado nas stories ou no catálogo. Uma proteção de artefatos Storybook no servidor exigiria hospedagem autenticada fora da arquitetura atual.
+O catálogo está disponível no Storybook local. A página interna foi removida e a URL antiga retorna à Visão geral. O Storybook estático não é copiado para `web/`, `dist/homolog` ou GitHub Pages. Não inclua segredos ou dados operacionais nas stories.
 
 ## Inventário e inconsistências
 

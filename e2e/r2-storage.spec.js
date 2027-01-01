@@ -42,6 +42,10 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
   if (!session.access_token || session.user?.email?.toLowerCase() !== email.toLowerCase()) {
     throw new Error("A sessão não corresponde à conta de teste.");
   }
+  const selectedOrganizationId = await requireSyntheticOrganization(page, {
+    supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
+  }, session);
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   await page.waitForFunction(() => {
     const appView = document.querySelector("#appView");
     const loadingModal = document.querySelector("#blockingLoadingModal");
@@ -83,15 +87,15 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
   try {
     let result;
     try {
-      result = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken }) => {
-      const authHeaders = { apikey: anonKey, Authorization: `Bearer ${accessToken}` };
+      result = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken, selectedOrganizationId }) => {
+      const authHeaders = { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "X-Organization-Id": selectedOrganizationId };
       const fetchStage = async (stage, url, options) => {
         try { return await fetch(url, options); }
         catch (error) { throw new Error(`${stage}: ${error instanceof Error ? error.message : "falha de rede"}`); }
       };
       const orgResponse = await fetchStage("organização", `${supabaseUrl}/rest/v1/organizations?select=id`, { headers: authHeaders });
       const organizations = orgResponse.ok ? await orgResponse.json() : [];
-      if (organizations.length !== 1) throw new Error("Organização de teste não está isolada.");
+      if (organizations.length !== 1 || organizations[0].id !== selectedOrganizationId) throw new Error("Organização de teste não está isolada.");
 
       const endpoint = `${supabaseUrl}/functions/v1/file-storage`;
       const bucket = "declaration-assets";
@@ -134,7 +138,7 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
         if (exists.exists) throw new Error("Arquivo continua disponível após exclusão.");
         uploadedPath = "";
         return { uploaded: true, downloaded: true, deleted: true };
-      }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token });
+      }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token, selectedOrganizationId });
     } catch (error) {
       for (const failure of networkFailures.slice(-3)) {
         console.log(`Falha R2 ${failure.method}: ${failure.error}; CORS=${failure.cors || "não indicado"}; bloqueio=${failure.blocked || "não indicado"}`);
@@ -168,12 +172,12 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
     if (!result.uploaded || !result.downloaded || !result.deleted) throw new Error("Fluxo R2 incompleto.");
     console.log(`R2 ${expectedEnvironment}: upload, download, exclusão e leitura após exclusão validados com PNG sintético.`);
   } finally {
-    await page.evaluate(async ({ supabaseUrl, anonKey, accessToken }) => {
+    await page.evaluate(async ({ supabaseUrl, anonKey, accessToken, selectedOrganizationId }) => {
       const upload = window.__gllR2SmokeUpload;
       if (upload?.path) {
         await fetch(`${supabaseUrl}/functions/v1/file-storage`, {
           method: "POST",
-          headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "X-Organization-Id": selectedOrganizationId, "Content-Type": "application/json" },
           body: JSON.stringify({ action: "delete", bucket: "declaration-assets", path: upload.path }),
         }).catch(() => undefined);
       }
@@ -183,11 +187,13 @@ test("ambiente ativado envia, lê e exclui somente um arquivo sintético no R2",
       }).catch(() => undefined);
       localStorage.clear();
       sessionStorage.clear();
-    }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token });
+    }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token, selectedOrganizationId });
   }
 });
 
 test("homologação anexa e baixa um arquivo de edital pela interface usando R2", async ({ page }) => {
+  skipWithoutSyntheticFixture();
+  test.skip(required("GLL_E2E_EXPECTED_ENVIRONMENT") !== "homolog", "Exclusivo de homologacao.");
   const baseUrl = required("GLL_E2E_BASE_URL");
   const email = required("GLL_E2E_EMAIL");
   const password = required("GLL_E2E_PASSWORD");
@@ -224,6 +230,11 @@ test("homologação anexa e baixa um arquivo de edital pela interface usando R2"
     throw new Error("A sessão não corresponde à conta de teste.");
   }
 
+  const selectedOrganizationId = await requireSyntheticOrganization(page, {
+    supabaseUrl: config.supabaseUrl, supabaseAnonKey: config.supabaseAnonKey,
+  }, session);
+
+  await verifyUnauthorizedOrganizationDenied(page, config, session);
   let createdBid = false;
   try {
     await page.waitForFunction(() => {
@@ -232,13 +243,13 @@ test("homologação anexa e baixa um arquivo de edital pela interface usando R2"
       return appView && !appView.classList.contains("hidden") && !loadingModal?.open;
     }, null, { timeout: 35_000 });
 
-    const organizations = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken }) => {
+    const organizations = await page.evaluate(async ({ supabaseUrl, anonKey, accessToken, selectedOrganizationId }) => {
       const response = await fetch(`${supabaseUrl}/rest/v1/organizations?select=id`, {
-        headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+        headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, "X-Organization-Id": selectedOrganizationId },
       });
       return response.ok ? response.json() : null;
-    }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token });
-    if (!Array.isArray(organizations) || organizations.length !== 1) {
+    }, { supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, accessToken: session.access_token, selectedOrganizationId });
+    if (!Array.isArray(organizations) || organizations.length !== 1 || organizations[0].id !== selectedOrganizationId) {
       throw new Error("A conta de teste não está isolada em uma única organização.");
     }
 

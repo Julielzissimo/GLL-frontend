@@ -12,7 +12,7 @@ const navigation = (active = "bids") => `
   <div class="navigation-story-shell" style="width: min(300px, 100%); height: 680px; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md);">
     <aside class="app-sidebar" aria-label="Navegação principal" style="position: relative; width: 100%; height: 100%; min-height: 0; box-sizing: border-box;">
       <div class="app-brand-row">
-        <div class="app-logo" role="img" aria-label="GLL">
+        <div class="app-logo" role="img" aria-label="LiciGestão">
           <img class="app-logo-image app-logo-image--full" src="${gllBrand}" alt="" aria-hidden="true" />
           <img class="app-logo-image app-logo-image--mark" src="${gllMark}" alt="" aria-hidden="true" />
         </div>
@@ -21,7 +21,6 @@ const navigation = (active = "bids") => `
       <div class="workspace-summary" aria-label="Espaço de trabalho">
         <span class="workspace-avatar" aria-hidden="true">LS</span>
         <span class="workspace-copy"><small>ESPAÇO DE TRABALHO</small><strong>LSMS Suprimentos</strong></span>
-        <span class="workspace-chevron" aria-hidden="true">${icon("chevronDown")}</span>
       </div>
       <nav class="app-nav" aria-label="Áreas do GLL">
         <div class="nav-section">
@@ -37,13 +36,11 @@ const navigation = (active = "bids") => `
         </div>
         <div class="nav-section">
           <span class="nav-section-label">ADMINISTRAÇÃO</span>
-          <button class="nav-link ${active === "suppliers" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("package")}</span><span class="nav-link-label">Fornecedores</span></button>
           <button class="nav-link ${active === "users" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("lucideUsers")}</span><span class="nav-link-label">Usuários</span></button>
           <button class="nav-link" type="button" aria-expanded="true"><span class="nav-icon" aria-hidden="true">${icon("settings2")}</span><span class="nav-link-label">Configurações</span><span class="nav-group-chevron" aria-hidden="true">${icon("chevronDown")}</span></button>
           <div class="nav-submenu is-expanded"><div class="nav-submenu-inner">
             <button class="nav-link nav-sublink ${active === "companyData" ? "active" : ""}" type="button"><span class="nav-link-label">Dados da Empresa</span></button>
           </div></div>
-          <button class="nav-link ${active === "designSystem" ? "active" : ""}" type="button"><span class="nav-icon" aria-hidden="true">${icon("bookOpen")}</span><span class="nav-link-label">Design System</span></button>
         </div>
       </nav>
       <div class="sidebar-footer"><div class="sidebar-environment"><span class="environment-dot" aria-hidden="true"></span><div><strong class="environment-badge">Homologação</strong><small>Ambiente de validação</small></div></div></div>

@@ -16,9 +16,7 @@ const TARGETS = {
     authRedirectUrl: "https://www.xn--licigesto-s2a.com.br/homolog/",
     sessionIdleTimeoutMinutes: 120,
     sessionMaxLifetimeHours: 8,
-    suppliersEnabled: true,
     commercialProposalsEnabled: true,
-    designSystemEnabled: true,
     radarDetailsFallbackEnabled: false,
     radarDocumentsFallbackEnabled: true,
     organizationDocumentsEnabled: true,
@@ -35,9 +33,7 @@ const TARGETS = {
     authRedirectUrl: "https://www.xn--licigesto-s2a.com.br/",
     sessionIdleTimeoutMinutes: 120,
     sessionMaxLifetimeHours: 8,
-    suppliersEnabled: false,
     commercialProposalsEnabled: false,
-    designSystemEnabled: false,
     radarDetailsFallbackEnabled: false,
     radarDocumentsFallbackEnabled: true,
     organizationDocumentsEnabled: true,
@@ -91,15 +87,13 @@ const runtimeConfig = {
   storageLabel: storageProvider === "r2" ? `Cloudflare R2 ${target.label.toLowerCase()}` : target.storageLabel,
   storageSuffix: target.storageSuffix,
   storageProvider,
-  appName: "GLL Web",
+  appName: "LiciGestão",
   supabaseUrl: target.supabaseUrl,
   supabaseAnonKey: configuredKey || target.supabaseAnonKey,
   authRedirectUrl: target.authRedirectUrl,
   sessionIdleTimeoutMinutes: Number(process.env.GLL_SESSION_IDLE_TIMEOUT_MINUTES || target.sessionIdleTimeoutMinutes),
   sessionMaxLifetimeHours: Number(process.env.GLL_SESSION_MAX_LIFETIME_HOURS || target.sessionMaxLifetimeHours),
-  suppliersEnabled: target.suppliersEnabled,
   commercialProposalsEnabled: target.commercialProposalsEnabled,
-  designSystemEnabled: target.designSystemEnabled,
   radarDetailsFallbackEnabled: fallbackSetting === "true",
   radarDocumentsFallbackEnabled: documentsFallbackSetting === "true",
   organizationDocumentsEnabled: target.organizationDocumentsEnabled,
@@ -113,6 +107,7 @@ await writeFile(
 
 const assetVersion = createHash("sha256")
   .update(await readFile(resolve(sourceDir, "app.js")))
+  .update(await readFile(resolve(sourceDir, "download-button.js")))
   .update(await readFile(resolve(sourceDir, "file-storage.js")))
   .update(await readFile(resolve(sourceDir, "finance.js")))
   .update(await readFile(resolve(sourceDir, "finance-service.js")))
@@ -141,6 +136,7 @@ const outputIndex = await readFile(outputIndexPath, "utf8");
 await writeFile(
   outputIndexPath,
   outputIndex
+    .replace("<title>LiciGestão</title>", `<title>${runtimeConfig.appName}${target.environment === "production" ? "" : ` - ${target.label}`}</title>`)
     .replace('./design-system/tokens.css', `./design-system/tokens.css?v=${assetVersion}`)
     .replace('./finance.css', `./finance.css?v=${assetVersion}`)
     .replace('./styles.css', `./styles.css?v=${assetVersion}`)

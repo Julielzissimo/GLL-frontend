@@ -1,3 +1,5 @@
+import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "./download-button.js";
+
 const storageBucket = globalThis.window?.GLLFileStorage?.storageBucket || ((client, bucket) => client.storage.from(bucket));
 const PDF_BUCKET = "commercial-proposal-pdfs";
 const JSPDF_URL = "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/+esm";
@@ -155,6 +157,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     permanentFields: new Set(),
   };
   let pendingDiscardRequest = null;
+  let contextGeneration = 0;
+  const generatingProposalIds = new Set();
 
   function client() {
     const value = getClient();
@@ -167,10 +171,14 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function loadList() {
-    [state.list, state.bids] = await Promise.all([
+    const generation = contextGeneration;
+    const [list, bids] = await Promise.all([
       rpc("list_commercial_proposals"),
       rpc("list_commercial_proposal_bids"),
     ]);
+    if (generation !== contextGeneration) return;
+    state.list = list;
+    state.bids = bids;
     state.loaded = true;
   }
 
@@ -234,6 +242,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
             const agency = proposal.agency || "Órgão não informado";
             const updated = formatDateTime(proposal.updated_at);
             const itemCount = Number(proposal.selected_items) || 0;
+            const downloadKey = `proposal:${proposal.last_generation_reference || ""}`;
             const searchText = [edital, agency, statusLabel(proposal.status)].join(" ");
             return `<article class="commercial-proposal-list-card" role="listitem" data-status="${escapeHtml(proposal.status)}" data-search-text="${escapeHtml(searchText)}" ${matches(proposal) ? "" : "hidden"}>
               <div class="commercial-proposal-list-card-main"><h3>${escapeHtml(edital)}</h3><p>${escapeHtml(agency)}</p></div>
@@ -243,7 +252,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
               <div class="commercial-proposal-row-actions">
                 <button class="quiet-action compact-action" type="button" data-open-proposal="${escapeHtml(proposal.id)}">Abrir proposta</button>
                 <button class="quiet-action compact-action" type="button" data-preview-proposal="${escapeHtml(proposal.id)}">Visualizar PDF</button>
-                <button class="quiet-action compact-action" type="button" data-download-reference="${escapeHtml(proposal.last_generation_reference || "")}" ${proposal.last_generation_reference ? "" : "disabled"}>Baixar PDF</button>
+                <button class="quiet-action compact-action" type="button" data-download-reference="${escapeHtml(proposal.last_generation_reference || "")}" ${proposal.last_generation_reference ? downloadButtonAttributes(downloadKey) : "disabled"}>${downloadButtonContent(downloadKey, "Baixar PDF")}</button>
               </div>
             </article>`;
           }).join("")}
@@ -272,8 +281,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     applyProposalListFilters();
   }
 
-  function selectedItems() {
-    return state.editor.items.filter((item) => item.selected).sort((a, b) => a.position - b.position);
+  function selectedItems(editor = state.editor) {
+    return editor.items.filter((item) => item.selected).sort((a, b) => a.position - b.position);
   }
 
   function primaryTextSection() {
@@ -281,8 +290,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       || state.editor.sections.find((section) => section.type === "text_block");
   }
 
-  function enabledColumns() {
-    return state.editor.columns
+  function enabledColumns(editor = state.editor) {
+    return editor.columns
       .filter((column) => (column.enabled || ["item_number", "technical_description"].includes(column.source_field)) && column.source_field !== "manufacturer")
       .sort((a, b) => a.position - b.position);
   }
@@ -325,8 +334,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     return Math.round(Number(effectiveItemValue(item, "quantity") || 0) * Number(item.override_final_bid ?? item.final_bid ?? 0) * 100) / 100;
   }
 
-  function proposalTotal() {
-    return selectedItems().reduce((total, item) => total + lineTotal(item), 0);
+  function proposalTotal(editor = state.editor) {
+    return selectedItems(editor).reduce((total, item) => total + lineTotal(item), 0);
   }
 
   function markDirty() {
@@ -441,6 +450,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     const linkedBid = state.bids.find((entry) => entry.bid_id === bid.id || entry.bid_id === proposal.bid_id);
     const bidAgency = bid.buyer_agency || bid.agency || linkedBid?.agency || "Órgão não informado";
     const total = proposalTotal();
+    const generationKey = `generate:${proposal.id}`;
     const textSection = primaryTextSection();
     const representative = representatives.find((entry) => entry.id === proposal.representative_id);
     root.innerHTML = `
@@ -539,7 +549,11 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       <section class="section-band commercial-builder-section">
         <div class="section-heading"><div><h2>Histórico</h2><p>Gerações preservam o PDF e o snapshot; alterações de Valor Final são auditáveis.</p></div></div>
         <div class="commercial-history-grid">
-          <div><h3>Gerações</h3>${generations.length ? generations.map((generation) => `<button class="history-row" type="button" data-download-reference="${escapeHtml(generation.pdf_reference)}"><strong>${formatDateTime(generation.generated_at)}</strong><span>${generation.item_count} itens · ${formatCommercialMoney(generation.total_value)} · ${statusLabel(generation.status)}</span></button>`).join("") : '<div class="empty-state compact-empty">Nenhuma geração registrada.</div>'}</div>
+          <div><h3>Gerações</h3>${generations.length ? generations.map((generation) => {
+            const key = `proposal:${generation.pdf_reference}`;
+            const content = `<strong>${formatDateTime(generation.generated_at)}</strong><span>${generation.item_count} itens · ${formatCommercialMoney(generation.total_value)} · ${statusLabel(generation.status)}</span>`;
+            return `<button class="history-row" type="button" data-download-reference="${escapeHtml(generation.pdf_reference)}" ${downloadButtonAttributes(key)}>${downloadButtonContent(key, content)}</button>`;
+          }).join("") : '<div class="empty-state compact-empty">Nenhuma geração registrada.</div>'}</div>
           <div><h3>Alterações financeiras</h3>${priceHistory.length ? priceHistory.map((entry) => `<div class="history-row"><strong>Item ${entry.quotation_item_id}</strong><span>${formatCommercialMoney(entry.previous_value)} → ${formatCommercialMoney(entry.new_value)}</span><small>${escapeHtml(entry.changed_by_name || "Usuário")} · ${formatDateTime(entry.changed_at)}</small></div>`).join("") : '<div class="empty-state compact-empty">Nenhuma alteração registrada.</div>'}</div>
         </div>
       </section>
@@ -550,7 +564,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
             <section class="section-band declaration-summary-card commercial-proposal-summary-card commercial-final-check">
               <h2>Conferência final</h2><p>Confira o documento. Volte para ajustar qualquer informação antes de gerar.</p>
               <ul><li>Edital e órgão identificados</li><li>${selectedItems().length} ${selectedItems().length === 1 ? "item incluído" : "itens incluídos"}</li><li>Total de ${formatCommercialMoney(total)}</li><li>${representative ? "Representante preenchido" : "Representante não informado"}</li></ul>
-              <button class="primary-action full-action" type="button" data-proposal-action="download">Gerar PDF</button>
+              <button class="primary-action full-action" type="button" data-proposal-action="download" ${downloadButtonAttributes(generationKey)}>${downloadButtonContent(generationKey, "Gerar PDF", "Gerando PDF…")}</button>
               <button class="quiet-action full-action" type="button" data-proposal-action="previous-step">← Voltar aos dados</button>
             </section>` : `
             <section class="section-band declaration-summary-card commercial-proposal-summary-card">
@@ -580,7 +594,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       <dialog id="commercialProposalPreviewDialog" class="declaration-preview-modal" aria-labelledby="commercialProposalPreviewTitle">
         <div class="declaration-preview-shell"><div class="quotation-item-modal-header"><div><h2 id="commercialProposalPreviewTitle">Proposta Comercial</h2></div><button class="quotation-item-modal-close" type="button" data-proposal-action="close-preview" aria-label="Fechar">×</button></div>
         <iframe id="commercialProposalPreviewFrame" title="Pré-visualização da Proposta Comercial"></iframe>
-        <div class="button-row end"><button class="quiet-action" type="button" data-proposal-action="close-preview">Fechar</button><button class="primary-action" type="button" data-proposal-action="download">Baixar PDF</button></div></div>
+        <div class="button-row end"><button class="quiet-action" type="button" data-proposal-action="close-preview">Fechar</button><button class="primary-action" type="button" data-proposal-action="download" ${downloadButtonAttributes(generationKey)}>${downloadButtonContent(generationKey, "Baixar PDF", "Gerando PDF…")}</button></div></div>
       </dialog>
       <dialog id="commercialCustomColumnDialog" class="quotation-item-discard-modal" aria-labelledby="commercialCustomColumnTitle">
         <form method="dialog" class="commercial-proposal-dialog-form"><h2 id="commercialCustomColumnTitle">Coluna personalizada</h2>
@@ -637,7 +651,10 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function openEditor(id) {
-    state.editor = await rpc("get_commercial_proposal_editor", { p_proposal_id: id });
+    const generation = contextGeneration;
+    const editor = await rpc("get_commercial_proposal_editor", { p_proposal_id: id });
+    if (generation !== contextGeneration) return;
+    state.editor = editor;
     state.editor.items.forEach((item) => {
       item.technical_text = normalizeTechnicalDescription(item.technical_text);
       if (item.override_technical_description !== null && item.override_technical_description !== undefined) {
@@ -668,16 +685,16 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     renderEditor();
   }
 
-  function payload() {
+  function payload(editor = state.editor) {
     return {
-      proposal_date: state.editor.proposal.proposal_date || todayInSaoPaulo(),
-      representative_id: state.editor.proposal.representative_id || null,
-      delivery_term: state.editor.proposal.delivery_term || "",
-      proposal_validity: state.editor.proposal.proposal_validity || "",
-      payment_terms: state.editor.proposal.payment_terms || "",
-      show_total_in_words: Boolean(state.editor.proposal.show_total_in_words),
-      visual_config: state.editor.proposal.visual_config || {},
-      items: state.editor.items.map((item, position) => ({
+      proposal_date: editor.proposal.proposal_date || todayInSaoPaulo(),
+      representative_id: editor.proposal.representative_id || null,
+      delivery_term: editor.proposal.delivery_term || "",
+      proposal_validity: editor.proposal.proposal_validity || "",
+      payment_terms: editor.proposal.payment_terms || "",
+      show_total_in_words: Boolean(editor.proposal.show_total_in_words),
+      visual_config: editor.proposal.visual_config || {},
+      items: editor.items.map((item, position) => ({
         id: item.id,
         selected: Boolean(item.selected),
         position,
@@ -689,7 +706,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
         override_unit: item.override_unit,
         override_final_bid: item.override_final_bid,
       })),
-      columns: state.editor.columns.map((column, position) => ({
+      columns: editor.columns.map((column, position) => ({
         id: column.id,
         source_field: column.source_field,
         custom_column_id: column.custom_column_id,
@@ -699,8 +716,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
         enabled: Boolean(column.enabled),
         is_custom: Boolean(column.is_custom),
       })),
-      custom_values: state.editor.custom_values,
-      sections: state.editor.sections.map((section, position) => ({
+      custom_values: editor.custom_values,
+      sections: editor.sections.map((section, position) => ({
         id: section.id,
         type: section.type,
         title: section.title || "",
@@ -712,24 +729,26 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     };
   }
 
-  function validateForDocument() {
-    if (!selectedItems().length) throw new Error("Selecione pelo menos um item para gerar a proposta.");
-    if (!enabledColumns().length) throw new Error("Ative pelo menos uma coluna da tabela.");
-    for (const item of selectedItems()) {
+  function validateForDocument(editor = state.editor) {
+    if (!selectedItems(editor).length) throw new Error("Selecione pelo menos um item para gerar a proposta.");
+    if (!enabledColumns(editor).length) throw new Error("Ative pelo menos uma coluna da tabela.");
+    for (const item of selectedItems(editor)) {
       const quantity = Number(effectiveItemValue(item, "quantity"));
       if (!Number.isFinite(quantity) || quantity < 0) throw new Error(`Informe uma quantidade válida para o item ${item.item_number}.`);
       if (!Number.isFinite(Number(item.override_final_bid ?? item.final_bid)) || Number(item.override_final_bid ?? item.final_bid) < 0) throw new Error(`Informe um valor unitário válido para o item ${item.item_number}.`);
     }
   }
 
-  async function saveProposal(finalize = false) {
-    const returnTab = state.activeEditorTab;
-    if (finalize) validateForDocument();
-    const defaultSectionIds = [...root.querySelectorAll("[data-save-default-section]:checked")].map((input) => input.dataset.saveDefaultSection);
+  function defaultSectionSelections() {
+    return [...root.querySelectorAll("[data-save-default-section]:checked")].map((input) => input.dataset.saveDefaultSection);
+  }
+
+  async function persistProposal(editor, finalize, defaultSectionIds, permanentFields, api) {
+    const call = async (name, args) => assertResult(await api.rpc(name, args));
     for (const sectionId of defaultSectionIds) {
-      const section = state.editor.sections.find((entry) => entry.id === sectionId);
+      const section = editor.sections.find((entry) => entry.id === sectionId);
       if (!section || section.configuration?.template_id) continue;
-      const saved = assertResult(await client().from("commercial_proposal_section_templates").insert({
+      const saved = assertResult(await api.from("commercial_proposal_section_templates").insert({
         title: section.title.trim() || "Seção reutilizável",
         content: section.content,
         insert_by_default: true,
@@ -737,28 +756,35 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       }).select("id").single());
       section.configuration = { ...(section.configuration || {}), template_id: saved.id };
     }
-    const updated = await rpc("save_commercial_proposal", {
-      p_proposal_id: state.editor.proposal.id,
-      p_expected_version: state.editor.proposal.version,
-      p_payload: payload(),
+    editor.proposal = await call("save_commercial_proposal", {
+      p_proposal_id: editor.proposal.id,
+      p_expected_version: editor.proposal.version,
+      p_payload: payload(editor),
       p_finalize: finalize,
     });
-    state.editor.proposal = updated;
 
-    for (const selection of state.permanentFields) {
+    for (const selection of permanentFields) {
       const [itemId, field] = selection.split(":");
-      const item = state.editor.items.find((entry) => entry.id === itemId);
+      const item = editor.items.find((entry) => entry.id === itemId);
       const value = effectiveItemValue(item, field);
-      await rpc("update_commercial_proposal_budget_field", {
-        p_proposal_id: state.editor.proposal.id,
+      await call("update_commercial_proposal_budget_field", {
+        p_proposal_id: editor.proposal.id,
         p_quotation_item_id: item.quotation_item_id,
         p_field: field,
         p_value: String(value ?? ""),
       });
     }
+  }
+
+  async function saveProposal(finalize = false) {
+    const returnTab = state.activeEditorTab;
+    const editor = state.editor;
+    if (generatingProposalIds.has(editor.proposal.id)) throw new Error("Aguarde a geração do PDF desta proposta antes de salvar.");
+    if (finalize) validateForDocument(editor);
+    await persistProposal(editor, finalize, defaultSectionSelections(), [...state.permanentFields], client());
     state.permanentFields.clear();
     state.dirty = false;
-    await openEditor(state.editor.proposal.id);
+    await openEditor(editor.proposal.id);
     if (returnTab !== "proposal") {
       state.activeEditorTab = returnTab;
       renderEditor();
@@ -855,6 +881,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function updateFinalBid(input) {
+    if (generatingProposalIds.has(state.editor.proposal.id)) throw new Error("Aguarde a geração do PDF desta proposta antes de atualizar o orçamento.");
     const item = state.editor.items.find((entry) => entry.id === input.dataset.itemId);
     const value = Number(String(input.value).replace(/\./g, "").replace(",", "."));
     if (!Number.isFinite(value) || value < 0) throw new Error("Informe um Valor Final válido.");
@@ -892,14 +919,14 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     toast("Valor Final atualizado no orçamento e registrado no histórico.");
   }
 
-  function variableValues() {
-    const proposal = state.editor.proposal;
-    const representative = state.editor.representatives.find((entry) => entry.id === proposal.representative_id) || {};
-    const settings = state.editor.declaration_settings || {};
-    const total = proposalTotal();
+  function variableValues(editor = state.editor) {
+    const proposal = editor.proposal;
+    const representative = editor.representatives.find((entry) => entry.id === proposal.representative_id) || {};
+    const settings = editor.declaration_settings || {};
+    const total = proposalTotal(editor);
     return {
-      razao_social: state.editor.organization?.name || settings.legal_name || "",
-      cnpj: state.editor.organization?.cnpj || settings.cnpj || "",
+      razao_social: editor.organization?.name || settings.legal_name || "",
+      cnpj: editor.organization?.cnpj || settings.cnpj || "",
       representante_legal: representative.name || "",
       representante: representative.name || "",
       cpf_representante: representative.cpf || "",
@@ -910,9 +937,9 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     };
   }
 
-  function itemColumnValue(item, column) {
+  function itemColumnValue(item, column, editor = state.editor) {
     if (column.is_custom) {
-      return state.editor.custom_values.find((entry) =>
+      return editor.custom_values.find((entry) =>
         entry.proposal_item_id === item.id && entry.proposal_column_id === column.id)?.value || "";
     }
     if (column.source_field === "total") return formatCommercialMoney(lineTotal(item));
@@ -923,9 +950,9 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     return String(effectiveItemValue(item, column.source_field) ?? "");
   }
 
-  async function assetDataUrl(path) {
+  async function assetDataUrl(path, api = client()) {
     if (!path) return "";
-    const { data: blob, error } = await storageBucket(client(), "declaration-assets").download(path);
+    const { data: blob, error } = await storageBucket(api, "declaration-assets").download(path);
     if (error || !blob) return "";
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -957,27 +984,27 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     });
   }
 
-  function documentSnapshot() {
+  function documentSnapshot(editor = state.editor) {
     return {
-      ...payload(),
-      proposal: { ...state.editor.proposal, total_value: proposalTotal() },
+      ...payload(editor),
+      proposal: { ...editor.proposal, total_value: proposalTotal(editor) },
       bid: {
-        id: state.editor.bid.id,
-        edital_number: state.editor.bid.edital_number,
-        buyer_agency: state.editor.bid.buyer_agency,
+        id: editor.bid.id,
+        edital_number: editor.bid.edital_number,
+        buyer_agency: editor.bid.buyer_agency,
       },
-      organization: state.editor.organization,
-      representatives: state.editor.representatives,
-      rendered_items: selectedItems().map((item) => ({
+      organization: editor.organization,
+      representatives: editor.representatives,
+      rendered_items: selectedItems(editor).map((item) => ({
         id: item.id,
         quotation_item_id: item.quotation_item_id,
-        values: Object.fromEntries(enabledColumns().map((column) => [column.id, itemColumnValue(item, column)])),
+        values: Object.fromEntries(enabledColumns(editor).map((column) => [column.id, itemColumnValue(item, column, editor)])),
       })),
     };
   }
 
-  async function buildPdf() {
-    validateForDocument();
+  async function buildPdf(editor = state.editor, api = client()) {
+    validateForDocument(editor);
     const { jsPDF } = await import(JSPDF_URL);
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
     const pageWidth = 210;
@@ -986,13 +1013,13 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     const contentWidth = 180;
     const bottom = 24;
     let y = 30;
-    const values = variableValues();
-    const proposal = state.editor.proposal;
-    const settings = state.editor.declaration_settings || {};
-    const organization = state.editor.organization || {};
-    const representative = state.editor.representatives.find((entry) => entry.id === proposal.representative_id) || {};
-    const logoData = await assetDataUrl(organization.logo_path);
-    const watermarkAsset = await assetDataUrl(organization.watermark_path);
+    const values = variableValues(editor);
+    const proposal = editor.proposal;
+    const settings = editor.declaration_settings || {};
+    const organization = editor.organization || {};
+    const representative = editor.representatives.find((entry) => entry.id === proposal.representative_id) || {};
+    const logoData = await assetDataUrl(organization.logo_path, api);
+    const watermarkAsset = await assetDataUrl(organization.watermark_path, api);
     const watermarkData = await imageDataUrlWithOpacity(watermarkAsset, 0.08);
 
     const drawWatermarkBackground = () => {
@@ -1076,7 +1103,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     writeLines(values.razao_social || "EMPRESA PROPONENTE", contentWidth, { align: "center", lineHeight: 5 });
     y += 5;
 
-    const columns = enabledColumns();
+    const columns = enabledColumns(editor);
     const totalWidth = columns.reduce((sum, column) => sum + Number(column.width || 10), 0);
     const widths = columns.map((column) => contentWidth * Number(column.width || 10) / totalWidth);
     const drawTableHeader = () => {
@@ -1104,9 +1131,9 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
     const drawItemsTable = () => {
       drawTableHeader();
       doc.setFontSize(7.5);
-      for (const item of selectedItems()) {
+      for (const item of selectedItems(editor)) {
         const cellLines = columns.map((column, index) =>
-          doc.splitTextToSize(itemColumnValue(item, column) || "—", Math.max(3, widths[index] - 2)));
+          doc.splitTextToSize(itemColumnValue(item, column, editor) || "—", Math.max(3, widths[index] - 2)));
         let offset = 0;
         const lineCount = Math.max(...cellLines.map((lines) => lines.length), 1);
         while (offset < lineCount) {
@@ -1138,12 +1165,12 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
       doc.text("VALOR TOTAL DA PROPOSTA", margin, y + 5);
-      doc.text(formatCommercialMoney(proposalTotal()), pageWidth - margin, y + 5, { align: "right" });
+      doc.text(formatCommercialMoney(proposalTotal(editor)), pageWidth - margin, y + 5, { align: "right" });
       y += 10;
       if (proposal.show_total_in_words) {
         doc.setFont("helvetica", "normal");
         doc.setFontSize(9);
-        writeLines(`Valor por extenso: ${moneyInWords(proposalTotal())}.`, contentWidth, { lineHeight: 4.5 });
+        writeLines(`Valor por extenso: ${moneyInWords(proposalTotal(editor))}.`, contentWidth, { lineHeight: 4.5 });
       }
       y += 4;
     };
@@ -1176,7 +1203,7 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       y += 6;
     };
 
-    const enabledSections = state.editor.sections.filter((entry) => entry.enabled).sort((a, b) => a.position - b.position);
+    const enabledSections = editor.sections.filter((entry) => entry.enabled).sort((a, b) => a.position - b.position);
     for (const section of enabledSections.filter((entry) => entry.type !== "signature")) {
       if (section.type === "items_table") drawItemsTable();
       else if (section.type === "delivery_term") drawInlineTextSection(section.title || "Prazo de entrega", proposal.delivery_term);
@@ -1225,32 +1252,72 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   }
 
   async function generateAndDownload() {
-    const returnToReview = state.activeEditorTab === "review";
-    if (state.dirty) await saveProposal(false);
-    const doc = await buildPdf();
-    const blob = doc.output("blob");
-    const reference = `${getContext().organizationId}/${state.editor.proposal.id}/${crypto.randomUUID()}.pdf`;
-    const uploaded = assertResult(await storageBucket(client(), PDF_BUCKET).upload(reference, blob, {
-      contentType: "application/pdf", upsert: false,
-    }), "Não foi possível armazenar o PDF.");
+    const original = state.editor;
+    const editor = structuredClone(original);
+    const id = editor.proposal.id;
+    if (generatingProposalIds.has(id)) return;
+    const api = client();
+    const organizationId = getContext().organizationId;
+    const dirty = state.dirty;
+    const initialPayload = JSON.stringify(payload(original));
+    const fields = [...state.permanentFields];
+    const defaultSections = defaultSectionSelections();
+    generatingProposalIds.add(id);
     try {
-      await rpc("record_commercial_proposal_generation", {
-        p_proposal_id: state.editor.proposal.id,
-        p_snapshot: documentSnapshot(),
-        p_pdf_reference: uploaded?.path || reference,
-      });
-    } catch (error) {
-      await storageBucket(client(), PDF_BUCKET).remove([uploaded?.path || reference]);
-      throw error;
+      if (dirty) {
+        await persistProposal(editor, false, defaultSections, fields, api);
+        if (fields.length) {
+          const latest = assertResult(await api.rpc("get_commercial_proposal_editor", { p_proposal_id: id }));
+          editor.proposal = latest.proposal;
+        }
+        if (state.editor === original) {
+          const unchanged = JSON.stringify(payload(original)) === initialPayload
+            && JSON.stringify([...state.permanentFields]) === JSON.stringify(fields);
+          if (unchanged) {
+            original.proposal = structuredClone(editor.proposal);
+            for (const section of original.sections) {
+              const saved = editor.sections.find((entry) => entry.id === section.id);
+              if (saved) section.configuration = saved.configuration;
+            }
+            state.dirty = false;
+            state.permanentFields.clear();
+          } else {
+            original.proposal.version = editor.proposal.version;
+          }
+        }
+      }
+      const doc = await buildPdf(editor, api);
+      const reference = `${organizationId}/${id}/${crypto.randomUUID()}.pdf`;
+      const bucket = storageBucket(api, PDF_BUCKET);
+      const uploaded = assertResult(await bucket.upload(reference, doc.output("blob"), {
+        contentType: "application/pdf", upsert: false,
+      }), "Não foi possível armazenar o PDF.");
+      try {
+        assertResult(await api.rpc("record_commercial_proposal_generation", {
+          p_proposal_id: id,
+          p_snapshot: documentSnapshot(editor),
+          p_pdf_reference: uploaded?.path || reference,
+        }));
+      } catch (error) {
+        await bucket.remove([uploaded?.path || reference]);
+        throw error;
+      }
+      doc.save(commercialProposalFileName(editor.bid.edital_number || editor.bid.id));
+      toast("PDF gerado e registrado no histórico.");
+      if (state.editor === original) {
+        try {
+          const latest = assertResult(await api.rpc("get_commercial_proposal_editor", { p_proposal_id: id }));
+          if (state.editor === original) {
+            original.generations = latest.generations;
+            if (state.activeEditorTab === "history") renderEditor();
+          }
+        } catch {
+          // The download already succeeded. The history will refresh when the editor is reopened.
+        }
+      }
+    } finally {
+      generatingProposalIds.delete(id);
     }
-    doc.save(commercialProposalFileName(state.editor.bid.edital_number || state.editor.bid.id));
-    await openEditor(state.editor.proposal.id);
-    if (returnToReview) {
-      state.activeEditorTab = "review";
-      renderEditor();
-      await renderReviewPreview();
-    }
-    toast("PDF gerado e registrado no histórico.");
   }
 
   async function downloadReference(reference) {
@@ -1428,7 +1495,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       await previewPdf();
     }, "Preparando pré-visualização…").catch((error) => toast(error.message, "error"));
     const download = event.target.closest("[data-download-reference]");
-    if (download) return void runBusy(() => downloadReference(download.dataset.downloadReference), "Abrindo PDF…").catch((error) => toast(error.message, "error"));
+    if (download) return void runButtonDownload(download, () => downloadReference(download.dataset.downloadReference))
+      .catch((error) => toast(error.message || "Não foi possível baixar o PDF.", "error"));
 
     const removeColumn = event.target.closest("[data-remove-column]");
     if (removeColumn) {
@@ -1482,7 +1550,8 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       renderEditor();
       return;
     }
-    const action = event.target.closest("[data-proposal-action]")?.dataset.proposalAction;
+    const actionButton = event.target.closest("[data-proposal-action]");
+    const action = actionButton?.dataset.proposalAction;
     if (!action) return;
     if (action === "new") return root.querySelector("#newCommercialProposalDialog").showModal();
     if (action === "cancel-new") return root.querySelector("#newCommercialProposalDialog").close();
@@ -1522,7 +1591,18 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
       return;
     }
     if (action === "preview") return void runBusy(previewPdf, "Preparando pré-visualização…").catch((error) => toast(error.message, "error"));
-    if (action === "download") return void runBusy(generateAndDownload, "Gerando e armazenando PDF…").catch((error) => toast(error.message, "error"));
+    if (action === "download") return void runButtonDownload(actionButton, () => {
+      const operation = generateAndDownload();
+      const preview = root.querySelector("#commercialProposalPreviewDialog");
+      if (preview?.open) {
+        preview.close();
+        state.activeEditorTab = "review";
+        renderEditor();
+        const frame = root.querySelector("#commercialProposalReviewFrame");
+        if (frame && state.previewUrl) frame.src = state.previewUrl;
+      }
+      return operation;
+    }).catch((error) => toast(error.message || "Não foi possível gerar o PDF.", "error"));
     if (action === "close-preview") return root.querySelector("#commercialProposalPreviewDialog")?.close();
     if (action === "add-column") return root.querySelector("#commercialCustomColumnDialog").showModal();
     if (action === "add-text") return addTextBlock();
@@ -1608,15 +1688,18 @@ export function createCommercialProposalsFeature({ getClient, getContext, toast,
   });
 
   async function showPage() {
+    const generation = contextGeneration;
     if (state.editor) {
       renderEditor();
       return;
     }
     await loadList();
+    if (generation !== contextGeneration) return;
     renderList();
   }
 
   function reset() {
+    contextGeneration += 1;
     if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
     pendingDiscardRequest = null;
     Object.assign(state, {

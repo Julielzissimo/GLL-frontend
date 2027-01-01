@@ -2,16 +2,50 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import test from "node:test";
+import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "../web/download-button.js";
+import { formatCnpj, isValidCnpj } from "../web/company-data.js";
+import * as organizationContext from "../web/organization-context.js";
 
 const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
 const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
 const styles = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
 const classicSource = source
   .replace(/^\uFEFF/, "")
+  .replace(/^import .* from "\.\/[^"\n]+";\r?\n/gm, "")
   .replace(/^import \{ createBidFollowupFeature \} from "\.\/bid-followup\.js";\r?\n/m, "")
   .replace(/^import \{ formatCnpj, isValidCnpj \} from "\.\/company-data\.js";\r?\n/m, "");
-const application = classicSource.slice(0, classicSource.lastIndexOf('withBlockingLoading(main, "Verificando sessão…")'));
-const user = { email: "test@example.test", name: "Teste" };
+const application = classicSource.slice(0, classicSource.lastIndexOf("void main().catch(() => {"));
+const user = { id: "profile-1", email: "test@example.test", name: "Teste" };
+
+test("notification dismissals remain separate for each organization", async () => {
+  const app = client();
+  const methods = Object.getPrototypeOf(app.store);
+  const records = new Map();
+  app.store.client = {
+    from(table) {
+      assert.equal(table, "user_notification_states");
+      const filters = {};
+      const query = {
+        select() { return query; },
+        eq(key, value) { filters[key] = value; return query; },
+        async maybeSingle() { return { data: records.get(`${filters.organization_id}:${filters.user_id}`) || null }; },
+        async upsert(row, options) {
+          assert.equal(options.onConflict, "organization_id,user_id");
+          records.set(`${row.organization_id}:${row.user_id}`, row);
+          return { error: null };
+        },
+      };
+      return query;
+    },
+  };
+  app.store.organizationId = "a";
+  await methods.saveDismissedNotificationIds.call(app.store, ["document:1"], "uid");
+  app.store.organizationId = "b";
+  assert.equal((await methods.getDismissedNotificationIds.call(app.store, "uid")).length, 0);
+  await methods.saveDismissedNotificationIds.call(app.store, ["document:2"], "uid");
+  app.store.organizationId = "a";
+  assert.equal((await methods.getDismissedNotificationIds.call(app.store, "uid"))[0], "document:1");
+});
 
 test("feed descreve alterações específicas do edital e do orçamento", () => {
   const { bidActivityDescription } = client();
@@ -412,6 +446,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   const elements = new Map();
   const listeners = new Map();
   const timers = new Map();
+  const authCallbacks = [];
   const bidFollowupCalls = { incomingMessages: [], notificationRefreshes: [], notificationRows: [], onNotificationsChanged: null };
   const toastCalls = [];
   const intervalDelays = [];
@@ -462,7 +497,8 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     removeEventListener: (name) => listeners.delete(name),
   };
   const context = vm.createContext({
-    console, URL, URLSearchParams, Intl, Date,
+    console, URL, URLSearchParams, Intl, Date, Headers, Request, ...organizationContext,
+    downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
     createBidFollowupFeature: (options = {}) => {
@@ -479,7 +515,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
         reset() {}, updateAvailability() {},
       };
     },
-    window: { GLL_CONFIG: { supabaseUrl: "https://test.invalid", supabaseAnonKey: "test", sessionIdleTimeoutMinutes: 30, sessionMaxLifetimeHours: 8, ...config }, location, history, localStorage, ...events },
+    window: { GLL_CONFIG: { supabaseUrl: "https://test.invalid", supabaseAnonKey: "test", sessionIdleTimeoutMinutes: 30, sessionMaxLifetimeHours: 8, ...config }, location, history, localStorage, sessionStorage: localStorage, ...events },
     document: { hidden: false, body, getElementById: element, querySelector: (selector) => selector === "dialog:modal" ? activeModal : null, querySelectorAll: () => [], createElement: () => element("syncNotice"), ...events },
     setTimeout: (fn) => { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout: (id) => timers.delete(id),
@@ -488,7 +524,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   });
   vm.runInContext(application, context);
   element("notificationsMenu").classList.add("hidden");
-  const api = vm.runInContext(`({ store, appState, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile })`, context);
+  const api = vm.runInContext(`({ store, appState, authState, AUTH_STATUS, bidFollowupCalls, body: document.body, toast: refs.toast, showToast, main, initializeAuthStateListener, showAuthBootstrap, showAuthBootstrapError, showLoginView, showAppDataBootstrap, showAppDataBootstrapError, retryAppDataBootstrap, restoreSession, logout, reloadData, refreshInBackground, startLiveUpdates, stopLiveUpdates, resetAuthenticatedView, scheduleLiveRefresh, handleOrganizationDataChanged, verifyCurrentUserAccess, calculateBidSummary, calculateLineTotal, calculateItemProfit, calculateProfitMargin, calculateValueWithMargin, parseDecimal, parseProfitMargin, money, formatDateTime, toDateTimeInputValue, fromDateTimeInputValue, readNavigationRoute, writeNavigationRoute, resolveAuthorizedPage, normalizeBidType, normalizeBidRecord, normalizeBidAttachments, validateEditalFiles, bidDisplayNumber, bidMatchesSearch, bidActivityDescription, bidHistoryPresentation, creatorName, creatorInitials, creatorTagMarkup, normalizeQuotationRecord, normalizeQuotationItemRecord, quotationItemToBidItem, bidItemToQuotationItem, normalizeTechnicalSpecifications, quotationSaveError, sessionPolicyStorageKey, enforceSessionPolicy, availableBidQuotations, navigationNotifications, clearAllNotifications, updateCurrentUserProfile, waitForAppData: () => pendingAppDataBootstrap, waitForSessionRestore: () => pendingSessionRestore?.promise || Promise.resolve() })`, context);
   api.setActiveModal = (modal) => { activeModal = modal; };
   api.runTimers = () => {
     const callbacks = [...timers.values()];
@@ -496,7 +532,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     callbacks.forEach((callback) => callback());
   };
   vm.runInContext(`
-    renderSuppliers = renderBids = renderDetails = renderQuotations = renderUsers = () => {};
+    renderBids = renderDetails = renderQuotations = renderUsers = () => {};
     clearBidForm = clearQuotationForm = setPage = updateMainNavigationState = () => {};
     showToast = (...args) => toastCalls.push(args);
   `, context);
@@ -504,6 +540,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
   api.store.getBidActivity = async () => structuredClone(db.tables.bid_activity || []);
   api.store.getUsers = async () => structuredClone(db.users);
   api.store.getUser = async () => db.users[0] || null;
+  api.store.resolveOrganizationUser = async (authUser) => api.store.getUser(authUser.email);
   api.store.getDismissedNotificationIds = async (userId) => structuredClone(db.notificationStates.get(userId) || []);
   api.store.saveDismissedNotificationIds = async (ids, userId) => db.notificationStates.set(userId, structuredClone(ids));
   api.store.client = {
@@ -515,6 +552,10 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
       }),
     },
     auth: {
+      onAuthStateChange: (callback) => {
+        authCallbacks.push(callback);
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
       getSession: async () => ({ data: { session: auth.session }, error: null }),
       signOut: async ({ scope }) => { assert.equal(scope, "local"); auth.session = null; return { error: null }; },
     },
@@ -545,7 +586,12 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     },
     removeChannel: async (channel) => db.channels.delete(channel),
   };
-  return { ...api, db, auth, context, elements, element, timers, listeners, location, history, toastCalls,
+  api.rawRestoreSession = api.restoreSession;
+  api.restoreSession = async (...args) => {
+    await api.rawRestoreSession(...args);
+    await api.waitForAppData();
+  };
+  return { ...api, db, auth, authCallbacks, context, elements, element, timers, listeners, location, history, toastCalls,
     intervalDelays,
     flush: async () => {
       const pending = [...timers.values()]; timers.clear();
@@ -643,19 +689,15 @@ test("navigation writes readable URLs without discarding unrelated parameters", 
   assert.equal(removedSettingsRoute.isKnownPage, false);
 });
 
-test("design system route is available to administrators and blocked for analysts", () => {
+test("the removed Design System route returns every profile to the home page", () => {
   const app = client();
-  app.appState.currentUserRole = "Administrador";
-  assert.equal(app.resolveAuthorizedPage("designSystem"), "designSystem");
-  app.appState.currentUserRole = "Analista";
-  assert.equal(app.resolveAuthorizedPage("designSystem"), "home");
-});
-
-test("production blocks the Design System route for every profile", () => {
-  const app = client(backend(), { session: { user } }, { designSystemEnabled: false });
   for (const role of ["Administrador", "Analista"]) {
     app.appState.currentUserRole = role;
     assert.equal(app.resolveAuthorizedPage("designSystem"), "home");
+    app.location.search = "?page=configuracoes%2Fdesign-system";
+    const route = app.readNavigationRoute();
+    assert.equal(route.page, "home");
+    assert.equal(route.isKnownPage, false);
   }
 });
 
@@ -755,13 +797,13 @@ test("creator tag uses the current profile name before the stored creator snapsh
 
 test("creator cards show the edited display name after profile data reloads", async () => {
   const db = backend();
-  db.users = [{ ...user, auth_user_id: "creator-id", name: "Nome antigo", display_name: "Nome antigo", role: "Administrador", organization_id: "org-1" }];
+  db.users.push({ ...user, auth_user_id: "creator-id", name: "Nome antigo", display_name: "Nome antigo", role: "Administrador", organization_id: "org-1" });
   db.tables.bids[0].created_by = "creator-id";
   db.tables.bids[0].created_by_name = "Nome antigo";
   const app = client(db);
   await app.restoreSession();
 
-  db.users[0].display_name = "Nome atualizado";
+  db.users[1].display_name = "Nome atualizado";
   await app.reloadData();
 
   assert.match(app.creatorTagMarkup(app.appState.bids[0]), /Criado por.*Nome atualizado/s);
@@ -805,13 +847,13 @@ test("login with an active profile does not depend on the password reset Edge Fu
   account.client = {
     auth: {
       signInWithPassword: async () => ({
-        data: { user: { ...user, created_at: "2026-01-01T00:00:00Z" } },
+        data: { user: { ...user, id: "profile-1", created_at: "2026-01-01T00:00:00Z" } },
         error: null,
       }),
       signOut: async () => ({ error: null }),
     },
   };
-  account.getUser = async () => ({ ...user, must_change_password: false });
+  account.resolveOrganizationUser = async () => ({ ...user, auth_user_id: "profile-1", must_change_password: false });
   account.isPasswordResetRequired = async () => {
     statusCalls += 1;
     throw new Error("Failed to send a request to the Edge Function");
@@ -833,7 +875,7 @@ test("login still checks password reset status when RLS hides the profile", asyn
       signOut: async () => ({ error: null }),
     },
   };
-  account.getUser = async () => null;
+  account.resolveOrganizationUser = async () => null;
   account.isPasswordResetRequired = async () => true;
 
   const authenticatedUser = await account.authenticate(user.email, "SenhaTemporaria123!");
@@ -1137,26 +1179,18 @@ test("access removal closes the authenticated view", async () => {
   assert.equal(app.appState.bids.length, 0);
 });
 
-test("supplier search normalizes accents and tags without duplicates", () => {
-  const c = client();
-  const tags = vm.runInContext('parseSupplierTags("Informática, informática; papel A4, , LIMPEZA")', c.context);
-  assert.deepEqual(Array.from(tags), ["Informática", "papel A4", "LIMPEZA"]);
-  assert.equal(vm.runInContext('supplierSearchText("INFORMÁTICA")', c.context), "informatica");
-});
-
-test("supplier updates synchronize between sessions and clear on logout", async () => {
-  const db = backend();
-  const a = client(db);
-  const b = client(db);
-  await a.restoreSession();
-  await b.restoreSession();
-  db.tables.suppliers.push({ id: 1, name: "Loja de teste", website: "", contact: "", tags: ["papelaria"] });
-  b.appState.activePage = "suppliers";
-  db.broadcast("organization:org-1", "organization-data-changed", { resource: "suppliers" });
-  await b.flush();
-  assert.equal(b.appState.suppliers[0].name, "Loja de teste");
-  await b.logout();
-  assert.equal(b.appState.suppliers.length, 0);
+test("the removed suppliers page redirects to the overview and does not load supplier data", async () => {
+  const app = client();
+  app.location.search = "?page=fornecedores";
+  assert.equal(app.readNavigationRoute().isKnownPage, false);
+  assert.equal(app.readNavigationRoute().page, "home");
+  assert.equal(app.resolveAuthorizedPage("suppliers"), "home");
+  const requested = [];
+  const getAll = app.store.getAll;
+  app.store.getAll = async (table) => { requested.push(table); return getAll(table); };
+  await app.restoreSession();
+  assert.ok(!requested.includes("suppliers"));
+  assert.ok(!requested.includes("supplier_products"));
 });
 
 test("bid revenue uses only won items for approved, billed, disputed, and discarded bids", () => {
