@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release_id": "2027-01-01-pacote-melhorias-9-homolog-sync",
+  "release_id": "2027-01-01-pacote-melhorias-10-homolog",
   "environment": "homolog",
   "target_branch": "homolog",
   "items": [
@@ -3846,6 +3846,14 @@
         "cc0e869deac8ddeca889f659fed06438da77c834",
         "d63912b9344360baf5931d31549eeb1538795262",
         "c75bc79cd79fa822c653a6560d2f2ab08ccbb7c1"
+      ],
+      "migrations": []
+    },
+    {
+      "id": "ISSUE-814",
+      "backend_commits": [],
+      "frontend_commits": [
+        "0e80098267a1de784f6c575bffcb47e225303366"
       ],
       "migrations": []
     }
