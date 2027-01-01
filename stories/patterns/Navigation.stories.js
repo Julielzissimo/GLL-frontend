@@ -21,7 +21,6 @@ const navigation = (active = "bids") => `
       <div class="workspace-summary" aria-label="Espaço de trabalho">
         <span class="workspace-avatar" aria-hidden="true">LS</span>
         <span class="workspace-copy"><small>ESPAÇO DE TRABALHO</small><strong>LSMS Suprimentos</strong></span>
-        <span class="workspace-chevron" aria-hidden="true">${icon("chevronDown")}</span>
       </div>
       <nav class="app-nav" aria-label="Áreas do GLL">
         <div class="nav-section">
