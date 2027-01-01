@@ -144,6 +144,17 @@ const PAGE_ROUTE_NAMES = {
 };
 const ROUTE_PAGE_NAMES = Object.fromEntries(Object.entries(PAGE_ROUTE_NAMES).map(([page, route]) => [route, page]));
 
+const AUTH_STATUS = Object.freeze({
+  INITIALIZING: "initializing",
+  AUTHENTICATED: "authenticated",
+  UNAUTHENTICATED: "unauthenticated",
+  REFRESHING: "refreshing",
+  ERROR: "error",
+});
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 20_000;
+const APP_DATA_BOOTSTRAP_TIMEOUT_MS = 30_000;
+const authState = { status: AUTH_STATUS.INITIALIZING, accessVerified: false };
+
 const appState = {
   authenticated: false,
   activePage: "home",
@@ -196,6 +207,16 @@ let bidAttachmentUploadPromise = null;
 const $ = (id) => document.getElementById(id);
 
 const refs = {
+  appTopbar: $("appTopbar"),
+  retryAppBootstrapButton: $("retryAppBootstrapButton"),
+  appBootstrapError: $("appBootstrapError"),
+  appBootstrapSkeleton: $("appBootstrapSkeleton"),
+  appBootstrapPlaceholder: $("appBootstrapPlaceholder"),
+  retryAuthBootstrapButton: $("retryAuthBootstrapButton"),
+  authBootstrapError: $("authBootstrapError"),
+  authBootstrapFailure: $("authBootstrapFailure"),
+  authBootstrapProgress: $("authBootstrapProgress"),
+  authBootstrapView: $("authBootstrapView"),
   loginView: $("loginView"),
   signupConfirmationView: $("signupConfirmationView"),
   signupConfirmationEmail: $("signupConfirmationEmail"),
@@ -572,7 +593,15 @@ let userProfileReturnPage = "home";
 let userProfileReturnFocusTarget = null;
 let pendingSessionRestore = null;
 let pendingInvitationAcceptance = null;
+let pendingMembershipToken = null;
+let authSubscription = null;
+let authEventSequence = 0;
+let authBootstrapAttempt = 0;
+let appBootstrapAttempt = 0;
 let authFlowInProgress = false;
+let authPerformanceMeasurementSequence = 0;
+let applicationShellConfigured = false;
+let pendingAppDataBootstrap = Promise.resolve();
 let profilePhotoState = {
   image: null,
   objectUrl: "",
@@ -1308,6 +1337,10 @@ class SupabaseStore {
   constructor() {
     this.requiresAuthenticationBeforeData = true;
     this.client = null;
+    this.clientPromise = null;
+    this.clientInitializationSequence = 0;
+    this.organizationGeneration = 0;
+    this.organizationId = null;
   }
 
   async initialize() {
@@ -1316,15 +1349,95 @@ class SupabaseStore {
 
   async open() {
     if (this.client) return this.client;
-    const { createClient } = await loadSupabaseClientFactory();
-    this.client = createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
-      auth: {
-        autoRefreshToken: true,
-        detectSessionInUrl: false,
-        persistSession: true,
+    if (!this.clientPromise) {
+      const sequence = ++this.clientInitializationSequence;
+      let pending;
+      pending = loadSupabaseClientFactory().then(({ createClient }) => {
+        if (sequence !== this.clientInitializationSequence) {
+          throw new Error("A inicialização do cliente Supabase foi substituída.");
+        }
+        this.client = createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
+          auth: {
+            autoRefreshToken: true,
+            detectSessionInUrl: false,
+            persistSession: true,
+          },
+        });
+        this.authClient = this.client;
+        this.createClient = createClient;
+        return this.client;
+      }).catch((error) => {
+        if (this.clientPromise === pending) this.clientPromise = null;
+        throw error;
+      });
+      this.clientPromise = pending;
+    }
+    return this.clientPromise;
+  }
+
+  setOrganization(id) {
+    if (id === this.organizationId) return;
+    this.organizationAbort?.abort();
+    const generation = ++this.organizationGeneration;
+    this.organizationId = id || null;
+    if (!this.authClient) return;
+    if (!id) { this.client = this.authClient; return; }
+    const authClient = this.authClient;
+    this.organizationRequests = { pendingWrites: 0 };
+    this.organizationAbort = new AbortController();
+    const scoped = this.createClient(GLL_CONFIG.supabaseUrl, GLL_CONFIG.supabaseAnonKey, {
+      accessToken: async () => (await authClient.auth.getSession()).data.session?.access_token || null,
+      global: { fetch: organizationFetch(globalThis.fetch.bind(globalThis), id, () => generation === this.organizationGeneration, this.organizationRequests, this.organizationAbort.signal) },
+    });
+    // Auth remains owned by the persistent client. Data clients are bound to one generation.
+    this.client = new Proxy(scoped, {
+      get(target, property, receiver) {
+        return property === "auth" ? authClient.auth : Reflect.get(target, property, receiver);
       },
     });
-    return this.client;
+  }
+
+  async listMyOrganizations() {
+    const { data, error } = await this.authClient.rpc("list_my_organizations");
+    assertSupabase(error);
+    return { organizations: Array.isArray(data?.organizations) ? data.organizations : [], last_organization_id: data?.last_organization_id || null };
+  }
+
+  async selectMyOrganization(id) {
+    const { data, error } = await this.authClient.rpc("select_my_organization", { p_organization_id: id });
+    assertSupabase(error);
+    if (data?.organization_id !== id) throw new Error("Não foi possível confirmar a organização.");
+    return data;
+  }
+
+  async getOrganizationProfile() {
+    const { data, error } = await this.client.rpc("get_my_organization_profile");
+    assertSupabase(error);
+    return data;
+  }
+
+  async resolveOrganizationUser(authUser) {
+    const { organizations, last_organization_id } = await withAuthBootstrapTimeout(this.listMyOrganizations());
+    availableOrganizations = organizations;
+    const key = organizationPreferenceKey(GLL_CONFIG.storageSuffix || GLL_CONFIG.environment, authUser.id);
+    const tabId = readTabOrganization(window.sessionStorage, key);
+    const org = chooseOrganization(organizations, tabId, last_organization_id)
+      || (organizations.length ? await promptOrganizationSelection(organizations) : null);
+    if (!org) return null;
+    const selected = await withAuthBootstrapTimeout(this.selectMyOrganization(org.organization_id));
+    this.setOrganization(selected.organization_id);
+    const profile = await withAuthBootstrapTimeout(this.getOrganizationProfile());
+    if (profile?.auth_user_id !== authUser.id || profile.organization_id !== selected.organization_id) {
+      throw new Error("Não foi possível confirmar o vínculo com a organização.");
+    }
+    rememberTabOrganization(window.sessionStorage, key, selected.organization_id);
+    return { ...profile, organization: profile.organization || { id: selected.organization_id, name: selected.name }, role: profile.role };
+  }
+
+  cancelPendingInitialization() {
+    if (this.client) return;
+    this.clientInitializationSequence += 1;
+    this.clientPromise = null;
   }
 
   async openAuth() {
@@ -1345,18 +1458,50 @@ class SupabaseStore {
       throw Object.assign(new Error("Confirme seu endereço de e-mail antes de entrar."), { code: "email_not_confirmed" });
     }
     if (error || !data.user) return null;
-    const profile = await this.getUser(data.user.email);
-    if (profile) {
+    if (pendingMembershipToken) return { email: data.user.email, membershipInvitation: true };
+    const profile = await this.resolveOrganizationUser(data.user);
+    if (
+      profile && profile.auth_user_id === data.user.id
+      && !profile.access_revoked_at
+      && (!profile.auth_access_status || profile.auth_access_status === "active")
+    ) {
       if (profile.must_change_password) {
-        return { ...profile, mustChangePassword: true, authUserCreatedAt: data.user.created_at };
+        return {
+          ...profile,
+          mustChangePassword: true,
+          authUserCreatedAt: data.user.created_at,
+          verifiedAuthUserId: data.user.id,
+        };
       }
-      return { ...profile, authUserCreatedAt: data.user.created_at };
+      return { ...profile, authUserCreatedAt: data.user.created_at, verifiedAuthUserId: data.user.id };
     }
     if (await this.isPasswordResetRequired()) {
       return { email: data.user.email, mustChangePassword: true };
     }
-    await client.auth.signOut();
+    await client.auth.signOut({ scope: "local" });
     return null;
+  }
+
+  async createOrganizationAccount({ email, password, fullName, displayName, organizationName, cnpj }) {
+    const client = await this.open();
+    const { data, error } = await client.auth.signUp({
+      email: normalizeEmail(email),
+      password,
+      options: {
+        emailRedirectTo: GLL_CONFIG.authRedirectUrl,
+        data: {
+          gll_signup: {
+            version: "1",
+            organization_name: organizationName.trim(),
+            cnpj: formatCnpj(cnpj),
+            full_name: fullName.trim(),
+            display_name: displayName.trim(),
+          },
+        },
+      },
+    });
+    assertSupabase(error);
+    return data;
   }
 
   async isPublicSignupEnabled() {
@@ -1368,6 +1513,16 @@ class SupabaseStore {
       .maybeSingle();
     assertSupabase(error);
     return data?.enabled === true;
+  }
+
+  async resendSignupConfirmation(email) {
+    const client = await this.open();
+    const { error } = await client.auth.resend({
+      type: "signup",
+      email: normalizeEmail(email),
+      options: { emailRedirectTo: GLL_CONFIG.authRedirectUrl },
+    });
+    assertSupabase(error);
   }
 
   async isPasswordResetRequired() {
@@ -1553,38 +1708,6 @@ class SupabaseStore {
       return { ...profile, organization: profile.organization || { id: this.organizationId, name: org?.name || "" } };
     }
     return null;
-  }
-
-  async createOrganizationAccount({ email, password, fullName, displayName, organizationName, cnpj }) {
-    const client = await this.open();
-    const { data, error } = await client.auth.signUp({
-      email: normalizeEmail(email),
-      password,
-      options: {
-        emailRedirectTo: GLL_CONFIG.authRedirectUrl,
-        data: {
-          gll_signup: {
-            version: "1",
-            organization_name: organizationName.trim(),
-            cnpj: formatCnpj(cnpj),
-            full_name: fullName.trim(),
-            display_name: displayName.trim(),
-          },
-        },
-      },
-    });
-    assertSupabase(error);
-    return data;
-  }
-
-  async resendSignupConfirmation(email) {
-    const client = await this.open();
-    const { error } = await client.auth.resend({
-      type: "signup",
-      email: normalizeEmail(email),
-      options: { emailRedirectTo: GLL_CONFIG.authRedirectUrl },
-    });
-    assertSupabase(error);
   }
 
   async addSignedAvatarUrls(users, { refreshPaths = [] } = {}) {
@@ -2572,7 +2695,114 @@ function showSignupCheckEmail(email) {
   showSignupConfirmationView(email, "Confira também a pasta de spam ou lixo eletrônico.");
 }
 
+function setAuthStatus(status) {
+  authState.status = status;
+  if (status === AUTH_STATUS.AUTHENTICATED) authState.accessVerified = true;
+  else if (status !== AUTH_STATUS.REFRESHING) authState.accessVerified = false;
+  refs.authBootstrapView.dataset.authStatus = status;
+}
+
+function authPerformanceNow() {
+  return window.performance?.now?.() ?? null;
+}
+
+function recordAuthPerformance(name, startedAt) {
+  if (!Number.isFinite(startedAt) || !window.performance?.measure || !window.performance?.now) return;
+  try {
+    const measurement = `gll.auth.${name}.${++authPerformanceMeasurementSequence}`;
+    window.performance.measure(measurement, { start: startedAt, end: window.performance.now() });
+  } catch {
+    // Métricas locais não podem alterar o fluxo de autenticação.
+  }
+}
+
+function withAuthBootstrapTimeout(operation) {
+  let timeoutId;
+  return Promise.race([
+    Promise.resolve(operation),
+    new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("A verificação de acesso excedeu o tempo esperado.")), AUTH_BOOTSTRAP_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timeoutId));
+}
+
+function showAuthBootstrap() {
+  $("membershipInviteView").classList.add("hidden");
+  $("signOutUnavailableAccess").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.INITIALIZING);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "true");
+  refs.authBootstrapProgress.classList.remove("hidden");
+  refs.authBootstrapFailure.classList.add("hidden");
+  refs.authBootstrapError.classList.add("hidden");
+  refs.retryAuthBootstrapButton.classList.add("hidden");
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
+}
+
+function hideAuthBootstrap() {
+  refs.authBootstrapView.classList.add("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+}
+
+function showAuthBootstrapError() {
+  authBootstrapAttempt += 1;
+  pendingSessionRestore = null;
+  if (store instanceof SupabaseStore && !store.client) store.cancelPendingInitialization();
+  setAuthStatus(AUTH_STATUS.ERROR);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+  refs.authBootstrapProgress.classList.add("hidden");
+  refs.authBootstrapFailure.classList.remove("hidden");
+  refs.authBootstrapError.textContent = "Não foi possível confirmar seu acesso. Verifique a conexão e tente novamente. Os dados do sistema permanecem protegidos.";
+  refs.authBootstrapError.classList.remove("hidden");
+  refs.retryAuthBootstrapButton.classList.remove("hidden");
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
+}
+
+function showAppDataBootstrap() {
+  refs.appView.classList.add("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "true");
+  refs.appBootstrapPlaceholder.classList.remove("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "true");
+  refs.appBootstrapError.textContent = "";
+  refs.appBootstrapSkeleton.classList.remove("hidden");
+  refs.appBootstrapError.classList.add("hidden");
+  refs.retryAppBootstrapButton.classList.add("hidden");
+  refs.appSidebar.inert = true;
+  refs.appTopbar.inert = true;
+}
+
+function hideAppDataBootstrap() {
+  refs.appView.classList.remove("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapPlaceholder.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appSidebar.inert = false;
+  refs.appTopbar.inert = false;
+}
+
+function showAppDataBootstrapError() {
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapSkeleton.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appBootstrapError.classList.remove("hidden");
+  refs.retryAppBootstrapButton.classList.remove("hidden");
+}
+
 function showLoginView() {
+  $("membershipInviteView").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.UNAUTHENTICATED);
+  hideAppDataBootstrap();
+  hideAuthBootstrap();
+  refs.appView.classList.add("hidden");
+  refs.loginView.classList.remove("hidden");
   refs.signupConfirmationView.classList.add("hidden");
   pendingSignupConfirmation = null;
   refs.resendSignupFromLoginButton.classList.add("hidden");
@@ -2580,8 +2810,43 @@ function showLoginView() {
   refs.invitationAcceptView.classList.add("hidden");
   refs.passwordResetView.classList.add("hidden");
   refs.firstAccessView.classList.add("hidden");
+}
+
+function showOrganizationSignupView() {
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
   refs.appView.classList.add("hidden");
-  refs.loginView.classList.remove("hidden");
+  refs.organizationSignupError.textContent = "";
+  refs.organizationSignupView.classList.remove("hidden");
+  refs.organizationSignupFullName.focus();
+}
+
+function showPublicSignupDisabledDialog(message) {
+  refs.publicSignupDisabledMessage.textContent = message;
+  if (!refs.publicSignupDisabledDialog.open) refs.publicSignupDisabledDialog.showModal();
+}
+
+async function handleShowOrganizationSignupClick() {
+  if (refs.showOrganizationSignupButton.disabled) return;
+  refs.showOrganizationSignupButton.disabled = true;
+  try {
+    if (!(store instanceof SupabaseStore) || !(await store.isPublicSignupEnabled())) {
+      showPublicSignupDisabledDialog(
+        "A funcionalidade de criar uma nova conta está temporariamente inativa. Os convites para novos usuários continuam ativos."
+      );
+      return;
+    }
+    showOrganizationSignupView();
+  } catch {
+    showPublicSignupDisabledDialog(
+      "Não foi possível verificar se a criação de contas está liberada. Tente novamente em instantes."
+    );
+  } finally {
+    refs.showOrganizationSignupButton.disabled = false;
+  }
 }
 
 function organizationSignupErrorMessage(error) {
@@ -2671,13 +2936,126 @@ async function handleOrganizationSignupSubmit(event) {
   }
 }
 
-function showOrganizationSignupView() {
+function setAuthStatus(status) {
+  authState.status = status;
+  if (status === AUTH_STATUS.AUTHENTICATED) authState.accessVerified = true;
+  else if (status !== AUTH_STATUS.REFRESHING) authState.accessVerified = false;
+  refs.authBootstrapView.dataset.authStatus = status;
+}
+
+function authPerformanceNow() {
+  return window.performance?.now?.() ?? null;
+}
+
+function recordAuthPerformance(name, startedAt) {
+  if (!Number.isFinite(startedAt) || !window.performance?.measure || !window.performance?.now) return;
+  try {
+    const measurement = `gll.auth.${name}.${++authPerformanceMeasurementSequence}`;
+    window.performance.measure(measurement, { start: startedAt, end: window.performance.now() });
+  } catch {
+    // Métricas locais não podem alterar o fluxo de autenticação.
+  }
+}
+
+function withAuthBootstrapTimeout(operation) {
+  let timeoutId;
+  return Promise.race([
+    Promise.resolve(operation),
+    new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error("A verificação de acesso excedeu o tempo esperado.")), AUTH_BOOTSTRAP_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timeoutId));
+}
+
+function showAuthBootstrap() {
+  $("membershipInviteView").classList.add("hidden");
+  $("signOutUnavailableAccess").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.INITIALIZING);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "true");
+  refs.authBootstrapProgress.classList.remove("hidden");
+  refs.authBootstrapFailure.classList.add("hidden");
+  refs.authBootstrapError.classList.add("hidden");
+  refs.retryAuthBootstrapButton.classList.add("hidden");
   refs.loginView.classList.add("hidden");
   refs.signupConfirmationView.classList.add("hidden");
+  refs.appView.classList.add("hidden");
   refs.invitationAcceptView.classList.add("hidden");
   refs.passwordResetView.classList.add("hidden");
   refs.firstAccessView.classList.add("hidden");
+}
+
+function hideAuthBootstrap() {
+  refs.authBootstrapView.classList.add("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+}
+
+function showAuthBootstrapError() {
+  authBootstrapAttempt += 1;
+  pendingSessionRestore = null;
+  if (store instanceof SupabaseStore && !store.client) store.cancelPendingInitialization();
+  setAuthStatus(AUTH_STATUS.ERROR);
+  refs.authBootstrapView.classList.remove("hidden");
+  refs.authBootstrapView.setAttribute("aria-busy", "false");
+  refs.authBootstrapProgress.classList.add("hidden");
+  refs.authBootstrapFailure.classList.remove("hidden");
+  refs.authBootstrapError.textContent = "Não foi possível confirmar seu acesso. Verifique a conexão e tente novamente. Os dados do sistema permanecem protegidos.";
+  refs.authBootstrapError.classList.remove("hidden");
+  refs.retryAuthBootstrapButton.classList.remove("hidden");
+  refs.loginView.classList.add("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
   refs.appView.classList.add("hidden");
+}
+
+function showAppDataBootstrap() {
+  refs.appView.classList.add("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "true");
+  refs.appBootstrapPlaceholder.classList.remove("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "true");
+  refs.appBootstrapError.textContent = "";
+  refs.appBootstrapSkeleton.classList.remove("hidden");
+  refs.appBootstrapError.classList.add("hidden");
+  refs.retryAppBootstrapButton.classList.add("hidden");
+  refs.appSidebar.inert = true;
+  refs.appTopbar.inert = true;
+}
+
+function hideAppDataBootstrap() {
+  refs.appView.classList.remove("is-bootstrapping");
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapPlaceholder.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appSidebar.inert = false;
+  refs.appTopbar.inert = false;
+}
+
+function showAppDataBootstrapError() {
+  refs.appView.setAttribute("aria-busy", "false");
+  refs.appBootstrapSkeleton.classList.add("hidden");
+  refs.appBootstrapPlaceholder.setAttribute("aria-busy", "false");
+  refs.appBootstrapError.classList.remove("hidden");
+  refs.retryAppBootstrapButton.classList.remove("hidden");
+}
+
+function showLoginView() {
+  $("membershipInviteView").classList.add("hidden");
+  setAuthStatus(AUTH_STATUS.UNAUTHENTICATED);
+  hideAppDataBootstrap();
+  hideAuthBootstrap();
+  refs.appView.classList.add("hidden");
+  refs.loginView.classList.remove("hidden");
+  refs.signupConfirmationView.classList.add("hidden");
+  pendingSignupConfirmation = null;
+  refs.resendSignupFromLoginButton.classList.add("hidden");
+  refs.organizationSignupView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
+}
+
+function showOrganizationSignupView() {
+  showLoginView();
+  refs.loginView.classList.add("hidden");
   refs.organizationSignupError.textContent = "";
   refs.organizationSignupView.classList.remove("hidden");
   refs.organizationSignupFullName.focus();
@@ -2714,36 +3092,85 @@ function returnToLoginFromOrganizationSignup() {
   showLoginView();
 }
 
-async function main() {
-  applyEnvironmentConfig();
-  populateOptions();
-  bindEvents();
-  if (!hasSupabaseConfig()) refs.loginEmail.value = DEFAULT_ADMIN.email;
-  await store.initialize();
-  if (store.requiresAuthenticationBeforeData) {
-    store.client.auth.onAuthStateChange((event) => {
-      // Auth callbacks run under the client's lock; do not query Supabase here.
-      if (event === "SIGNED_OUT") resetAuthenticatedView();
-      if (event === "SIGNED_IN") {
-        setTimeout(() => {
-          if (!appState.authenticated && !blockingOperationActive) {
-            restoreSession().catch((error) => { setLoginMessage(error.message); });
-          }
-        }, 0);
-      }
-    });
-    try {
-      const hasPendingSignupConfirmation = await consumeSignupConfirmationCallback();
-      const hasPendingInvitation = hasPendingSignupConfirmation ? false : await consumeInvitationCallback();
-      if (!hasPendingSignupConfirmation && !hasPendingInvitation) await restoreSession();
-    } catch (error) {
-      setLoginMessage("Não foi possível recuperar sua sessão. Verifique a conexão e tente novamente.");
+function initializeAuthStateListener() {
+  if (authSubscription || !store.requiresAuthenticationBeforeData) return;
+  const result = store.client.auth.onAuthStateChange((event, session) => {
+    if (event === "TOKEN_REFRESHED" && session?.access_token && store.organizationId) {
+      setTimeout(() => { void store.client.realtime.setAuth(session.access_token).catch(() => {}); }, 0);
+      return;
     }
+    if (event !== "SIGNED_OUT" && event !== "SIGNED_IN") return;
+    const eventSequence = ++authEventSequence;
+    const startedLocally = authFlowInProgress;
+    // Auth callbacks run under the client's lock; defer cleanup and all network work.
+    setTimeout(() => {
+      if (eventSequence !== authEventSequence || startedLocally) return;
+      if (event === "SIGNED_OUT") {
+        resetAuthenticatedView();
+        setLoginMessage("");
+        return;
+      }
+      const eventUserId = session?.user?.id;
+      if (!eventUserId) return;
+      if (authState.accessVerified && eventUserId === appState.currentUserAuthId) return;
+      if (authState.accessVerified || appState.authenticated) resetAuthenticatedView({ showLogin: false });
+      showAuthBootstrap();
+      restoreSession(session).catch(() => showAuthBootstrapError());
+    }, 0);
+  });
+  authSubscription = result?.data?.subscription || result?.subscription || null;
+}
+
+async function main() {
+  const bootstrapStartedAt = authPerformanceNow();
+  if (!applicationShellConfigured) {
+    applyEnvironmentConfig();
+    populateOptions();
+    bindEvents();
+    applicationShellConfigured = true;
   }
-  if (!store.requiresAuthenticationBeforeData) {
+  if (!hasSupabaseConfig()) refs.loginEmail.value = DEFAULT_ADMIN.email;
+  if (store.requiresAuthenticationBeforeData) {
+    showAuthBootstrap();
+    try {
+      const clientInitializationStartedAt = authPerformanceNow();
+      try {
+        await withAuthBootstrapTimeout(store.initialize());
+      } finally {
+        recordAuthPerformance("client-init", clientInitializationStartedAt);
+      }
+      initializeAuthStateListener();
+      consumeMembershipInvitation();
+      const sessionRestoreStartedAt = authPerformanceNow();
+      try {
+        const hasPendingSignupConfirmation = await consumeSignupConfirmationCallback();
+        const hasPendingInvitation = hasPendingSignupConfirmation ? false : await consumeInvitationCallback();
+        if (!hasPendingSignupConfirmation && !hasPendingInvitation) await restoreSession();
+      } finally {
+        recordAuthPerformance("session-restore", sessionRestoreStartedAt);
+      }
+    } catch {
+      showAuthBootstrapError();
+    } finally {
+      recordAuthPerformance("bootstrap", bootstrapStartedAt);
+    }
+    return;
+  }
+
+  try {
+    await store.initialize();
     const seedData = await loadSeedData();
     await store.seedIfEmpty(seedData);
+    showLoginView();
+  } catch {
+    showLoginView();
+    setLoginMessage("Não foi possível iniciar o sistema. Tente novamente.");
   }
+}
+
+function retryAuthBootstrap() {
+  showAuthBootstrap();
+  void main();
 }
 
 async function consumeInvitationCallback() {
@@ -2788,7 +3215,6 @@ function consumeMembershipInvitation() {
 }
 
 function showMembershipInvitation() {
-  hideAuthBootstrap();
   refs.loginView.classList.add("hidden");
   refs.appView.classList.add("hidden");
   $("membershipInviteError").textContent = "";
@@ -2810,7 +3236,6 @@ async function acceptMembershipInvitation() {
   }
   pendingMembershipToken = null;
   $("membershipInviteView").classList.add("hidden");
-  showAuthBootstrap();
   await restoreSession();
 }
 
@@ -3022,6 +3447,8 @@ function withBlockingLoading(operation, message) {
 }
 
 function bindEvents() {
+  refs.retryAuthBootstrapButton.addEventListener("click", retryAuthBootstrap);
+  refs.retryAppBootstrapButton.addEventListener("click", retryAppDataBootstrap);
   bindOrganizationSwitcher();
   $("acceptMembershipInvite").addEventListener("click", withBlockingLoading(acceptMembershipInvitation, "Aceitando convite…"));
   $("cancelMembershipInvite").addEventListener("click", () => {
@@ -3420,6 +3847,8 @@ async function handleLogin(event) {
   refs.resendSignupFromLoginButton.classList.add("hidden");
   const email = refs.loginEmail.value.trim();
   const password = refs.loginPassword.value;
+  const previousAuthFlow = authFlowInProgress;
+  authFlowInProgress = true;
   try {
     const user = await store.authenticate(email, password);
     if (!user) {
@@ -3436,11 +3865,17 @@ async function handleLogin(event) {
       return;
     }
     beginSessionPolicy(user.email, { forceNew: true });
-    await enterAuthenticatedView(user);
+    await enterAuthenticatedView(user, user.authUserCreatedAt, user.verifiedAuthUserId);
     showToast("Login realizado.");
   } catch (error) {
     setLoginMessage(error.message);
     if (error?.code === "email_not_confirmed") refs.resendSignupFromLoginButton.classList.remove("hidden");
+  } finally {
+    authFlowInProgress = previousAuthFlow;
+    controls.forEach((control) => { control.disabled = false; });
+    button.removeAttribute("aria-busy");
+    $("loginSubmitSpinner").classList.add("hidden");
+    $("loginSubmitLabel").textContent = "Entrar";
   }
 }
 
@@ -4166,39 +4601,73 @@ async function handleFirstAccessCompletion(event) {
   }
 }
 
-async function restoreSessionInternal() {
+async function restoreSessionInternal(attempt, sessionOverride = null) {
   const epoch = sessionEpoch;
-  const { data, error } = await store.client.auth.getSession();
-  assertSupabase(error);
-  if (!data.session) return;
-  const email = data.session.user.email;
-  const user = await store.getUser(email);
-  if (epoch !== sessionEpoch) return;
-  if (user && !user.must_change_password) {
-    beginSessionPolicy(email);
-    const expirationMessage = sessionPolicyExpiration();
-    if (expirationMessage) {
-      await expireSession(expirationMessage);
-      return;
-    }
-    await enterAuthenticatedView(user, data.session.user.created_at);
+  const isCurrentAttempt = () => attempt === authBootstrapAttempt && epoch === sessionEpoch;
+  const sessionReadStartedAt = authPerformanceNow();
+  let sessionResult;
+  try {
+    sessionResult = sessionOverride
+      ? { data: { session: sessionOverride }, error: null }
+      : await withAuthBootstrapTimeout(store.client.auth.getSession());
+    assertSupabase(sessionResult.error);
+  } finally {
+    recordAuthPerformance("session-read", sessionReadStartedAt);
+  }
+  if (!isCurrentAttempt()) return;
+  const session = sessionResult.data.session;
+  if (!session) {
+    if (appState.authenticated) resetAuthenticatedView();
+    else showLoginView();
     return;
   }
-  let invitationStatus = null;
-  if (store instanceof SupabaseStore) {
-    try {
-      invitationStatus = await store.getFirstAccessStatus();
-      if (epoch !== sessionEpoch) return;
-      if (invitationStatus?.firstAccessRequired) {
-        showFirstAccessView(invitationStatus);
-        return;
-      }
-    } catch {
-      // Uma falha na consulta não comprova que o usuário pertence ao fluxo legado.
-    }
+  if (pendingMembershipToken) {
+    showMembershipInvitation();
+    return;
   }
-  const mustChangePassword = user?.must_change_password === true || await store.isPasswordResetRequired();
-  if (epoch !== sessionEpoch) return;
+
+  const email = session.user?.email;
+  if (!email || !session.user?.id) {
+    await withAuthBootstrapTimeout(expireSession("Não foi possível confirmar sua sessão. Entre novamente para continuar."));
+    return;
+  }
+
+  beginSessionPolicy(email);
+  const expirationMessage = sessionPolicyExpiration();
+  if (expirationMessage) {
+    await withAuthBootstrapTimeout(expireSession(expirationMessage));
+    return;
+  }
+
+  const accessValidationStartedAt = authPerformanceNow();
+  let invitationStatus;
+  let mustChangePassword;
+  let user;
+  try {
+    const firstAccessPromise = store instanceof SupabaseStore
+      ? withAuthBootstrapTimeout(store.getFirstAccessStatus()).catch(() => null)
+      : Promise.resolve(null);
+    const currentProfilePromise = store instanceof SupabaseStore
+      ? store.resolveOrganizationUser(session.user)
+      : withAuthBootstrapTimeout(store.getUser(email));
+    [invitationStatus, user] = await Promise.all([
+      firstAccessPromise,
+      currentProfilePromise,
+    ]);
+    const profileIsActiveForSession = user?.auth_user_id === session.user.id
+      && !user.access_revoked_at
+      && (!user.auth_access_status || user.auth_access_status === "active");
+    mustChangePassword = profileIsActiveForSession
+      ? user.must_change_password === true
+      : await withAuthBootstrapTimeout(store.isPasswordResetRequired());
+  } finally {
+    recordAuthPerformance("access-validation", accessValidationStartedAt);
+  }
+  if (!isCurrentAttempt()) return;
+  if (invitationStatus?.firstAccessRequired) {
+    showFirstAccessView(invitationStatus);
+    return;
+  }
   if (mustChangePassword) {
     if (invitationStatus?.firstAccessRequired !== false) {
       throw new Error("Não foi possível verificar seu primeiro acesso. Tente novamente.");
@@ -4206,19 +4675,61 @@ async function restoreSessionInternal() {
     showPasswordResetView(email);
     return;
   }
-  await logout();
+  if (!user && store instanceof SupabaseStore) {
+    showAuthBootstrapError();
+    refs.authBootstrapError.textContent = "Nenhuma organização foi selecionada ou está disponível para esta conta.";
+    $("signOutUnavailableAccess").classList.remove("hidden");
+    return;
+  }
+  if (
+    !user
+    || user.auth_user_id !== session.user.id
+    || user.access_revoked_at
+    || (user.auth_access_status && user.auth_access_status !== "active")
+  ) {
+    await withAuthBootstrapTimeout(expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador."));
+    return;
+  }
+  await enterAuthenticatedView(user, session.user.created_at, session.user.id);
 }
 
-function restoreSession() {
-  if (pendingSessionRestore) return pendingSessionRestore;
-  pendingSessionRestore = restoreSessionInternal().finally(() => {
+function restoreSession(sessionOverride = null) {
+  const nextUserId = sessionOverride?.user?.id || null;
+  if (pendingSessionRestore) {
+    if (!sessionOverride || pendingSessionRestore.userId === nextUserId) return pendingSessionRestore.promise;
+    authBootstrapAttempt += 1;
     pendingSessionRestore = null;
-  });
-  return pendingSessionRestore;
+  }
+  const attempt = ++authBootstrapAttempt;
+  // A escolha aguarda a pessoa; apenas operações de rede têm prazo.
+  const promise = restoreSessionInternal(attempt, sessionOverride)
+    .catch((error) => {
+      if (attempt === authBootstrapAttempt) showAuthBootstrapError();
+      throw error;
+    })
+    .finally(() => {
+      if (pendingSessionRestore?.promise === promise) pendingSessionRestore = null;
+    });
+  pendingSessionRestore = { attempt, userId: nextUserId, promise };
+  return promise;
 }
 
-async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCreatedAt) {
+async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCreatedAt, authUserId = user.auth_user_id) {
+  if (
+    store.requiresAuthenticationBeforeData
+    && (
+      !user?.auth_user_id
+      || user.auth_user_id !== authUserId
+      || user.access_revoked_at
+      || (user.auth_access_status && user.auth_access_status !== "active")
+    )
+  ) {
+    await expireSession("Seu acesso não está mais disponível. Entre novamente ou contate o administrador.");
+    return;
+  }
   const epoch = ++sessionEpoch;
+  authBootstrapAttempt += 1;
+  pendingSessionRestore = null;
   appState.authenticated = true;
   appState.currentUserEmail = user.email;
   appState.currentUserAuthId = user.auth_user_id || user.email;
@@ -4229,29 +4740,55 @@ async function enterAuthenticatedView(user, authUserCreatedAt = user.authUserCre
   appState.currentOrganizationId = user.organization_id || user.organization?.id || null;
   appState.currentOrganizationName = user.organization?.name || "LSMS Suprimentos";
   appState.currentOrganizationCnpj = user.organization?.cnpj || "";
+  setAuthStatus(AUTH_STATUS.AUTHENTICATED);
+  updateAccessInterface();
+  hideAuthBootstrap();
+  refs.loginView.classList.add("hidden");
   refs.signupConfirmationView.classList.add("hidden");
+  refs.invitationAcceptView.classList.add("hidden");
+  refs.passwordResetView.classList.add("hidden");
+  refs.firstAccessView.classList.add("hidden");
+  refs.appView.classList.remove("hidden");
+  showAppDataBootstrap();
+  truncateWorkspaceName();
+  refs.loginPassword.value = "";
+  clearBidForm({ history: "none" });
+  clearQuotationForm();
+  startSessionPolicyMonitoring();
+  pendingAppDataBootstrap = loadAuthenticatedAppData(epoch);
+  void pendingAppDataBootstrap;
+}
+
+async function loadAuthenticatedAppData(epoch = sessionEpoch) {
+  const attempt = ++appBootstrapAttempt;
+  const startedAt = authPerformanceNow();
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => reject(new Error("A carga inicial excedeu o tempo esperado.")), APP_DATA_BOOTSTRAP_TIMEOUT_MS);
+  });
   try {
-    updateAccessInterface();
-    await reloadData();
-    if (epoch !== sessionEpoch) return;
+    await Promise.race([reloadData({ initialAccessVerified: true }), timeout]);
+    if (epoch !== sessionEpoch || attempt !== appBootstrapAttempt || !appState.authenticated) return;
     updateCurrentUserProfile();
     refs.currentUserRole.textContent = appState.currentUserRole;
-    refs.loginView.classList.add("hidden");
-    refs.invitationAcceptView.classList.add("hidden");
-    refs.passwordResetView.classList.add("hidden");
-    refs.firstAccessView.classList.add("hidden");
-    refs.appView.classList.remove("hidden");
-    truncateWorkspaceName();
-    refs.loginPassword.value = "";
-    clearBidForm({ history: "none" });
-    clearQuotationForm();
+    hideAppDataBootstrap();
     applyNavigationRoute({ replaceInvalid: true });
     startLiveUpdates();
-    startSessionPolicyMonitoring();
-  } catch (error) {
-    if (epoch === sessionEpoch) resetAuthenticatedView();
-    throw error;
+  } catch {
+    if (epoch !== sessionEpoch || attempt !== appBootstrapAttempt || !appState.authenticated) return;
+    dataRequest += 1;
+    showAppDataBootstrapError();
+  } finally {
+    clearTimeout(timeoutId);
+    recordAuthPerformance("app-data", startedAt);
   }
+}
+
+function retryAppDataBootstrap() {
+  if (!appState.authenticated) return;
+  showAppDataBootstrap();
+  pendingAppDataBootstrap = loadAuthenticatedAppData(sessionEpoch);
+  void pendingAppDataBootstrap;
 }
 
 async function logout() {
@@ -4266,9 +4803,14 @@ async function logout() {
   }
 }
 
-function resetAuthenticatedView() {
+function resetAuthenticatedView({ showLogin = true } = {}) {
+  $("membershipInviteView").classList.add("hidden");
   pendingInvitationAcceptance = null;
   pendingSignupConfirmation = null;
+  authBootstrapAttempt += 1;
+  appBootstrapAttempt += 1;
+  pendingSessionRestore = null;
+  pendingAppDataBootstrap = Promise.resolve();
   organizationChat.close();
   bidFollowupFeature.reset();
   cashflowFeature.reset();
@@ -4277,6 +4819,7 @@ function resetAuthenticatedView() {
   toastQueue.length = 0;
   hideToast();
   sessionEpoch += 1;
+  dataRequest += 1;
   stopSessionPolicyMonitoring();
   window.localStorage.removeItem(sessionPolicyStorageKey);
   stopLiveUpdates();
@@ -4297,12 +4840,13 @@ function resetAuthenticatedView() {
   appState.currentOrganizationId = null;
   appState.currentOrganizationName = null;
   appState.currentOrganizationCnpj = null;
+  hideAppDataBootstrap();
   refs.appView.classList.add("hidden");
   refs.invitationAcceptView.classList.add("hidden");
   refs.signupConfirmationView.classList.add("hidden");
   refs.passwordResetView.classList.add("hidden");
   refs.firstAccessView.classList.add("hidden");
-  refs.loginView.classList.remove("hidden");
+  refs.loginView.classList.add("hidden");
   refs.loginPassword.value = "";
   refs.passwordResetForm.reset();
   refs.passwordResetError.textContent = "";
@@ -4344,6 +4888,9 @@ function resetAuthenticatedView() {
   userProfileReturnPage = "home";
   userProfileReturnFocusTarget = null;
   setSyncNotice("");
+  appState.activePage = "home";
+  if (showLogin) showLoginView();
+  else showAuthBootstrap();
 }
 
 function isMobileNavigation() {
@@ -5588,7 +6135,7 @@ function setPage(page, options = {}) {
   const showCatalog = page === "bids";
   const showEditor = page === "edit";
   const showDetail = detailPages.includes(page);
-  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
+  refs.bidsPage.classList.toggle("hidden", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
   refs.cashflowPage.classList.toggle("hidden", !showCashflow);
   refs.radarSearchPage.classList.toggle("hidden", !showRadarSearch);
   refs.usersPage.classList.toggle("hidden", !showUsers);
@@ -5607,7 +6154,7 @@ function setPage(page, options = {}) {
   refs.bidHistoryPanel.classList.toggle("hidden", page !== "history");
   refs.billingPanel.classList.toggle("hidden", page !== "billing");
   refs.failuresPanel.classList.toggle("hidden", page !== "failures");
-  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showDesignSystem || showQuotations || showSuppliers || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
+  refs.appView.classList.toggle("users-active", showUsers || showUserProfile || showCompanyData || showOrganizationDocuments || showQuotations || showDeclarations || showCommercialProposals || showCashflow || showRadarSearch);
   refs.itemsTabButton.classList.toggle("active", page === "items");
   refs.documentsTabButton.classList.toggle("active", page === "documents");
   refs.bidHistoryTabButton.classList.toggle("active", page === "history");
@@ -5620,8 +6167,8 @@ function setPage(page, options = {}) {
   refs.failuresTabButton.classList.toggle("active", page === "failures");
   refs.failuresTabButton.setAttribute("aria-selected", String(page === "failures"));
   refs.failuresTabButton.classList.toggle("hidden", !shouldShowFailureHistory());
-  const primaryPage = showRadarSearch ? "radarSearch" : showOrganizationDocuments ? "organizationDocuments" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showSuppliers ? "suppliers" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData || showDesignSystem ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
-  const activeNavigationPage = ["companyData", "designSystem"].includes(page) ? page : primaryPage;
+  const primaryPage = showRadarSearch ? "radarSearch" : showOrganizationDocuments ? "organizationDocuments" : showCashflow ? "cashflow" : showCommercialProposals ? "commercialProposals" : showDeclarations ? "declarations" : showUsers || (showUserProfile && isCurrentUserAdmin()) ? "users" : showCompanyData ? "settings" : showQuotations ? "quotations" : showHome || showUserProfile ? "home" : "bids";
+  const activeNavigationPage = page === "companyData" ? page : primaryPage;
   renderBreadcrumb(page);
   document.querySelectorAll("[data-navigation-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.navigationPage === activeNavigationPage);
@@ -9547,7 +10094,10 @@ function hideToast() {
   if (next) showToast(next.message, next.tone, next.placement);
 }
 
-withBlockingLoading(main, "Verificando sessão…")().catch((error) => {
-  console.error(error);
-  alert(error.message);
+void main().catch(() => {
+  if (store.requiresAuthenticationBeforeData) showAuthBootstrapError();
+  else {
+    showLoginView();
+    setLoginMessage("Não foi possível iniciar o sistema. Tente novamente.");
+  }
 });

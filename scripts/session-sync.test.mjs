@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import test from "node:test";
 import { downloadButtonAttributes, downloadButtonContent, runButtonDownload } from "../web/download-button.js";
+import { formatCnpj, isValidCnpj } from "../web/company-data.js";
 import * as organizationContext from "../web/organization-context.js";
 
 const source = await readFile(new URL("../web/app.js", import.meta.url), "utf8");
@@ -10,10 +11,11 @@ const html = await readFile(new URL("../web/index.html", import.meta.url), "utf8
 const styles = await readFile(new URL("../web/styles.css", import.meta.url), "utf8");
 const classicSource = source
   .replace(/^\uFEFF/, "")
+  .replace(/^import .* from "\.\/[^"\n]+";\r?\n/gm, "")
   .replace(/^import \{ createBidFollowupFeature \} from "\.\/bid-followup\.js";\r?\n/m, "")
   .replace(/^import \{ formatCnpj, isValidCnpj \} from "\.\/company-data\.js";\r?\n/m, "");
-const application = classicSource.slice(0, classicSource.lastIndexOf('withBlockingLoading(main, "Verificando sessão…")'));
-const user = { email: "test@example.test", name: "Teste" };
+const application = classicSource.slice(0, classicSource.lastIndexOf("void main().catch(() => {"));
+const user = { id: "profile-1", email: "test@example.test", name: "Teste" };
 
 test("notification dismissals remain separate for each organization", async () => {
   const app = client();
@@ -494,7 +496,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     removeEventListener: (name) => listeners.delete(name),
   };
   const context = vm.createContext({
-    console, URL, URLSearchParams, Intl, Date, Headers, Request, ...organizationContext,
+    console, URL, URLSearchParams, Intl, Date, Headers, Request, formatCnpj, isValidCnpj, ...organizationContext,
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
@@ -835,13 +837,13 @@ test("login with an active profile does not depend on the password reset Edge Fu
   account.client = {
     auth: {
       signInWithPassword: async () => ({
-        data: { user: { ...user, created_at: "2026-01-01T00:00:00Z" } },
+        data: { user: { ...user, id: "profile-1", created_at: "2026-01-01T00:00:00Z" } },
         error: null,
       }),
       signOut: async () => ({ error: null }),
     },
   };
-  account.getUser = async () => ({ ...user, must_change_password: false });
+  account.resolveOrganizationUser = async () => ({ ...user, auth_user_id: "profile-1", must_change_password: false });
   account.isPasswordResetRequired = async () => {
     statusCalls += 1;
     throw new Error("Failed to send a request to the Edge Function");
@@ -863,7 +865,7 @@ test("login still checks password reset status when RLS hides the profile", asyn
       signOut: async () => ({ error: null }),
     },
   };
-  account.getUser = async () => null;
+  account.resolveOrganizationUser = async () => null;
   account.isPasswordResetRequired = async () => true;
 
   const authenticatedUser = await account.authenticate(user.email, "SenhaTemporaria123!");

@@ -15,7 +15,16 @@
     <link rel="stylesheet" href="./design-system/prototype-theme.css" />
   </head>
   <body>
-    <main id="loginView" class="login-view">
+    <main id="authBootstrapView" class="auth-bootstrap-view" data-auth-status="initializing" aria-busy="true">
+      <progress id="authBootstrapProgress" class="auth-bootstrap-progress" aria-label="Verificando sessão"></progress>
+      <section id="authBootstrapFailure" class="auth-bootstrap-failure hidden" aria-label="Falha ao verificar sessão">
+        <p id="authBootstrapError" class="form-error hidden" role="alert"></p>
+        <button id="retryAuthBootstrapButton" class="primary-action full-action hidden" type="button">Tentar novamente</button>
+        <button id="signOutUnavailableAccess" class="quiet-action full-action hidden" type="button">Sair da conta</button>
+      </section>
+    </main>
+
+    <main id="loginView" class="login-view hidden">
       <section class="login-brand" aria-label="Apresentação do sistema">
         <img class="login-logo" src="./assets/gll-brand.svg?v=20261230" width="526" height="138" alt="LiciGestão" />
         <h1 id="loginTitle">Gerenciador de Licitações Locais</h1>
@@ -304,7 +313,7 @@
       <button id="mobileNavigationScrim" class="mobile-navigation-scrim" type="button" aria-label="Fechar menu" hidden></button>
 
       <div class="app-main">
-        <header class="topbar">
+        <header id="appTopbar" class="topbar">
           <div class="topbar-location">
             <button
               id="menuToggleButton"
@@ -343,6 +352,23 @@
             </div>
           </div>
         </header>
+
+        <section id="appBootstrapPlaceholder" class="content app-bootstrap-placeholder hidden" role="status" aria-live="polite" aria-busy="true">
+          <div id="appBootstrapSkeleton">
+            <div class="page-heading">
+              <div>
+                <h1>Carregando seus dados</h1>
+                <p>A página solicitada aparecerá assim que os dados estiverem prontos.</p>
+              </div>
+            </div>
+            <div class="dashboard-grid app-bootstrap-placeholder-grid" aria-hidden="true">
+              <section class="section-band"><div class="ds-skeleton app-bootstrap-skeleton"><span></span><span></span><span></span></div></section>
+              <section class="section-band"><div class="ds-skeleton app-bootstrap-skeleton"><span></span><span></span><span></span></div></section>
+            </div>
+          </div>
+          <p id="appBootstrapError" class="form-error hidden" role="alert">Não foi possível carregar os dados do espaço de trabalho. Verifique a conexão e tente novamente.</p>
+          <button id="retryAppBootstrapButton" class="primary-action full-action hidden" type="button">Tentar novamente</button>
+        </section>
 
         <section id="bidsPage" class="workspace">
           <div id="sidebarPanel" class="hidden" aria-hidden="true"></div>
@@ -1752,18 +1778,6 @@
             <button class="primary-action" type="submit">Salvar dados da empresa</button>
           </div>
         </form>
-      </section>
-
-      <section id="designSystemPage" class="users-page design-system-page hidden" aria-labelledby="designSystemTitle">
-        <div class="page-heading">
-          <div>
-            
-            <h1 id="designSystemTitle">Design System</h1>
-            <p>Catálogo oficial da identidade visual e dos componentes reutilizáveis do GLL.</p>
-          </div>
-          <button id="backToHomeFromDesignSystemButton" class="quiet-action" type="button">← Voltar para Visão geral</button>
-        </div>
-        <div id="designSystemCatalog"></div>
       </section>
 
       <section id="organizationDocumentsPage" class="users-page organization-documents-page hidden" aria-labelledby="organizationDocumentsTitle">
