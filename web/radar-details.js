@@ -344,6 +344,7 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
   let modalView = null;
   let documentLoadPromise = null;
   let documentLoadProcurementId = null;
+  let itemTableResizeObserver = null;
   const detailViewNode = root?.querySelector("#radarDetailsView");
   const state = {
     current: null,
@@ -407,6 +408,9 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
     const active = globalThis.document?.activeElement;
     if (!active || !container?.contains(active)) return null;
     if (active.id) return { type: "id", value: active.id };
+    if (active.hasAttribute?.("data-radar-description-toggle")) {
+      return { type: "description", value: active.dataset.radarDescriptionKey };
+    }
     for (const attribute of [
       "data-radar-select-item",
       "data-radar-select-all",
@@ -427,7 +431,10 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
     if (!focusTarget || !container) return;
     let replacement = null;
     if (focusTarget.type === "id") replacement = container.querySelector(`#${globalThis.CSS?.escape?.(focusTarget.value) || focusTarget.value}`);
-    else {
+    else if (focusTarget.type === "description") {
+      replacement = [...container.querySelectorAll("[data-radar-description-toggle]")]
+        .find((element) => element.dataset.radarDescriptionKey === focusTarget.value);
+    } else {
       replacement = [...container.querySelectorAll(`[${focusTarget.attribute}]`)]
         .find((element) => element.getAttribute(focusTarget.attribute) === focusTarget.value)
 ;
@@ -721,12 +728,13 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
   }
 
   function renderItemTable(items, { selectable = false } = {}) {
-    return `<div class="table-wrap radar-detail-items-wrap" role="region" tabindex="0" aria-label="Itens da contratação; use a rolagem horizontal para ver todas as colunas."><table class="radar-results-table radar-items-table">
+    return `<p id="radarItemsScrollHint" class="radar-table-scroll-hint" hidden>Deslize ou role a tabela horizontalmente para ver todas as colunas.</p>
+    <div class="table-wrap radar-detail-items-wrap" role="region" tabindex="0" aria-label="Itens da contratação"><table class="radar-results-table radar-items-table">
       <caption class="sr-only">Itens da contratação armazenados no Radar</caption>
-      <thead><tr>${selectable ? '<th scope="col" class="radar-item-selection">Importar</th>' : ""}<th scope="col">Item</th><th scope="col" class="radar-item-description">Descrição</th><th scope="col" class="numeric">Quantidade</th><th scope="col" class="radar-item-unit">Unidade</th><th scope="col" class="numeric">VALOR ESTIMADO</th><th scope="col" class="numeric">Valor total</th></tr></thead>
+      <thead><tr>${selectable ? '<th scope="col" class="radar-item-selection">Importar</th>' : ""}<th scope="col" class="radar-item-number">Item</th><th scope="col" class="radar-item-description">Descrição</th><th scope="col" class="numeric">Quantidade</th><th scope="col" class="radar-item-unit">Unidade</th><th scope="col" class="numeric">Valor estimado</th><th scope="col" class="numeric">Valor total</th></tr></thead>
       <tbody>${items.map((item) => `<tr>
         ${selectable ? renderItemSelection(item) : ""}
-        <td>${escapeHtml(item.number)}</td>
+        <td class="radar-item-number">${escapeHtml(item.number)}</td>
         <td class="radar-item-description"><span class="radar-description-preview" data-radar-description-preview="${escapeHtml(`${currentId()}::${item.number}`)}">${escapeHtml(item.description || "Não informado")}</span></td>
         <td class="numeric">${item.quantity === null || item.quantity === undefined ? "—" : escapeHtml(quantityFormatter.format(Number(item.quantity)))}</td>
         <td class="radar-item-unit">${escapeHtml(item.unit || "—")}</td>
@@ -737,84 +745,60 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
   }
 
   function initializeRadarDescriptionToggles(container) {
-    for (const preview of container.querySelectorAll("[data-radar-description-preview]")) {
-      if (preview.scrollHeight <= preview.clientHeight + 1) continue;
+    const replacements = [];
+    for (const preview of container.querySelectorAll("[data-radar-description-preview], [data-radar-description-toggle]")) {
+      const isToggle = preview.hasAttribute("data-radar-description-toggle");
+      const expanded = isToggle && preview.getAttribute("aria-expanded") === "true";
+      const clipped = preview.scrollHeight > preview.clientHeight + 1;
+      if (expanded) continue;
+      if (!clipped) {
+        if (isToggle && preview.ownerDocument.activeElement !== preview) {
+          const text = preview.ownerDocument.createElement("span");
+          text.className = "radar-description-preview";
+          text.dataset.radarDescriptionPreview = preview.dataset.radarDescriptionKey;
+          text.textContent = preview.textContent;
+          replacements.push([preview, text]);
+        }
+        continue;
+      }
+      if (isToggle) continue;
       const key = preview.dataset.radarDescriptionPreview || "";
-      const expanded = state.expandedDescriptionItemKeys.has(key);
+      const wasExpanded = state.expandedDescriptionItemKeys.has(key);
       const toggle = preview.ownerDocument.createElement("button");
       toggle.type = "button";
       toggle.className = "radar-description-toggle is-expandable";
       toggle.dataset.radarDescriptionToggle = "";
       toggle.dataset.radarDescriptionKey = key;
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.title = expanded ? "Clique para recolher a descrição" : "Clique para expandir a descrição completa";
+      toggle.setAttribute("aria-expanded", String(wasExpanded));
+      toggle.title = wasExpanded ? "Clique para recolher a descrição" : "Clique para expandir a descrição completa";
       toggle.textContent = preview.textContent || "";
-      preview.replaceWith(toggle);
+      replacements.push([preview, toggle]);
     }
+    for (const [preview, replacement] of replacements) preview.replaceWith(replacement);
   }
 
-  function measureRadarVisibleTextWidth(element) {
-    const bounds = element.getBoundingClientRect();
-    const range = element.ownerDocument.createRange();
-    range.selectNodeContents(element);
-    const visibleRects = [...range.getClientRects()].filter((rect) => (
-      rect.width > 0 && rect.top < bounds.bottom - 0.5 && rect.bottom > bounds.top + 0.5
-    ));
-    return Math.max(0, ...visibleRects.map((rect) => rect.width));
-  }
-
-  function fitRadarItemTableColumns(container) {
-    const table = container.querySelector(".radar-items-table");
-    if (!table) return;
-
-    const rootFontSize = Number.parseFloat(getComputedStyle(table.ownerDocument.documentElement).fontSize);
-    const columnDefinitions = [
-      {
-        selector: "th.radar-item-description, td.radar-item-description",
-        contentSelector: ".radar-description-preview, .radar-description-toggle",
-        maxWidth: 26 * rootFontSize,
-        reserveEllipsis: true,
-      },
-      {
-        selector: "th.radar-item-unit, td.radar-item-unit",
-        contentSelector: null,
-        maxWidth: Number.POSITIVE_INFINITY,
-        reserveEllipsis: false,
-      },
-    ];
-
-    for (const definition of columnDefinitions) {
-      const cells = [...table.querySelectorAll(definition.selector)];
-      if (!cells.length) continue;
-
-      let textWidth = 0;
-      let needsEllipsis = false;
-      for (const cell of cells) {
-        const content = definition.contentSelector
-          ? cell.querySelector(definition.contentSelector) || cell
-          : cell;
-        textWidth = Math.max(textWidth, measureRadarVisibleTextWidth(content));
-        needsEllipsis ||= content.scrollHeight > content.clientHeight + 1;
+  function observeRadarItemTable(container) {
+    const wrap = container.querySelector(".radar-detail-items-wrap");
+    if (!wrap) return;
+    const hint = wrap.previousElementSibling;
+    const updateLayout = () => {
+      initializeRadarDescriptionToggles(wrap);
+      const overflows = wrap.scrollWidth > wrap.clientWidth + 1;
+      if (hint?.id === "radarItemsScrollHint") {
+        hint.hidden = !overflows;
+        if (overflows) wrap.setAttribute("aria-describedby", hint.id);
+        else wrap.removeAttribute("aria-describedby");
       }
-
-      const cellStyle = getComputedStyle(cells[0]);
-      const horizontalSpace = Number.parseFloat(cellStyle.paddingLeft)
-        + Number.parseFloat(cellStyle.paddingRight)
-        + Number.parseFloat(cellStyle.borderLeftWidth)
-        + Number.parseFloat(cellStyle.borderRightWidth);
-      const fontSize = Number.parseFloat(cellStyle.fontSize);
-      const ellipsisSpace = definition.reserveEllipsis && needsEllipsis ? fontSize * 0.75 : 0;
-      const width = Math.ceil(Math.min(
-        definition.maxWidth,
-        textWidth + horizontalSpace + ellipsisSpace,
-      ));
-
-      for (const cell of cells) {
-        cell.style.width = `${width}px`;
-        cell.style.minWidth = `${width}px`;
-        cell.style.maxWidth = `${width}px`;
-      }
-    }
+    };
+    updateLayout();
+    if (typeof globalThis.ResizeObserver !== "function") return;
+    let width = wrap.clientWidth;
+    itemTableResizeObserver = new ResizeObserver(() => {
+      if (wrap.clientWidth === width) return;
+      width = wrap.clientWidth;
+      if (width > 0) updateLayout();
+    });
+    itemTableResizeObserver.observe(wrap);
   }
 
   function renderItemSelection(item) {
@@ -913,6 +897,8 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
   }
 
   function render() {
+    itemTableResizeObserver?.disconnect();
+    itemTableResizeObserver = null;
     const listView = byId("radarListView");
     const detailView = byId("radarDetailsView");
     const content = byId("radarDetailsContent");
@@ -961,8 +947,7 @@ export function createRadarDetailsFeature({ getClient, getUserRole = () => null,
       const count = isCompleteRadarItemSnapshot(state.data.items) ? state.data.items.items.length : state.data.itemSync?.expectedItemCount;
       if (button) button.textContent = Number.isSafeInteger(count) ? `Itens (${count.toLocaleString("pt-BR")})` : "Itens";
     }
-    initializeRadarDescriptionToggles(content);
-    fitRadarItemTableColumns(content);
+    observeRadarItemTable(content);
     restoreFocusedDetailsControl(content, focusTarget);
   }
 

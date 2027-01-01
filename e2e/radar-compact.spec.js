@@ -34,6 +34,69 @@ async function openDetails(page, resultIndex = 0) {
   return page.locator('#radarDetailsContent');
 }
 
+test('tabela de itens ocupa o painel e mantém rolagem e seleção em telas estreitas', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors = await setup(page, { itemCount: 6 });
+  await search(page);
+  const details = await openDetails(page);
+  const wrap = details.locator('.radar-detail-items-wrap');
+  const table = wrap.locator('.radar-items-table');
+  await expect(table).toBeVisible();
+
+  const dimensions = () => wrap.evaluate((element) => ({
+    available: element.clientWidth,
+    table: element.querySelector('table').getBoundingClientRect().width,
+    description: element.querySelector('th.radar-item-description').getBoundingClientRect().width,
+    scrollWidth: element.scrollWidth,
+  }));
+  const wide = await dimensions();
+  expect(Math.abs(wide.table - wide.available)).toBeLessThanOrEqual(1);
+  await expect(details.locator('#radarItemsScrollHint')).toBeHidden();
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await expect.poll(async () => (await dimensions()).description).toBeGreaterThan(wide.description);
+  const wider = await dimensions();
+  expect(Math.abs(wider.table - wider.available)).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await dimensions()).available).toBeLessThan(wide.available);
+  const narrow = await dimensions();
+  expect(narrow.scrollWidth).toBeGreaterThan(narrow.available);
+  await expect(details.locator('#radarItemsScrollHint')).toBeVisible();
+  await expect(wrap).toHaveAttribute('aria-describedby', 'radarItemsScrollHint');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await wrap.focus();
+  await expect(wrap).toBeFocused();
+  await details.locator('[data-radar-select-item="1"]').check();
+  await expect(details.locator('[data-radar-select-item="1"]')).toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test('descrição longa pode ser expandida pelo teclado após redimensionar o cartão', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const errors = await setup(page, { itemCount: 3, longDescriptions: true });
+  await search(page);
+  const card = page.locator('.radar-result-card').first();
+  await card.locator('[data-radar-card-view="items"]').click();
+  const wrap = card.locator('.radar-detail-items-wrap');
+  await expect(wrap).toBeVisible();
+  const dimensions = await wrap.evaluate((element) => ({
+    available: element.clientWidth, table: element.querySelector('table').getBoundingClientRect().width,
+  }));
+  expect(Math.abs(dimensions.table - dimensions.available)).toBeLessThanOrEqual(1);
+  await expect(wrap.locator('[data-radar-description-toggle]')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const toggle = wrap.locator('[data-radar-description-toggle]').first();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.focus();
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await toggle.press('Space');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(errors).toEqual([]);
+});
+
 test('plataforma preserva classificação, conflito e links sem expor método ou evidências', async ({ page }) => {
   const errors = await setup(page, { platformConflict: true });
   await search(page);
