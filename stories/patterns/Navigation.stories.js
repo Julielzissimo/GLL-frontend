@@ -1,3 +1,4 @@
+import appHtml from "../../web/index.html?raw";
 import gllBrand from "../../web/assets/gll-brand.svg";
 import gllMark from "../../web/assets/gll-mark.svg";
 
@@ -77,10 +78,9 @@ export const OperacaoBloqueante = {
 export const Notificacoes = {
   name: "Notificações no cabeçalho",
   parameters: { layout: "fullscreen" },
-  render: async () => {
-    const { default: html } = await import("../../web/index.html?raw");
+  render: () => {
     const shell = document.createElement("div");
-    shell.innerHTML = html.match(/<header id="appTopbar"[\s\S]*?<\/header>/)[0];
+    shell.innerHTML = appHtml.match(/<header id="appTopbar"[\s\S]*?<\/header>/)[0];
     const menu = shell.querySelector("#notificationsMenu");
     menu.innerHTML = '<div class="notification-menu-heading">Notificações</div>' + Array.from({length: 8}, () => '<button type="button" class="notification-menu-item"><span class="notification-menu-icon">' + icon("bell") + '</span><span><strong>Documento de abertura e encerramento do livro diário</strong><small>Vencido há 5 dias.</small></span></button>').join('') + '<div class="notification-menu-footer"><button type="button">Limpar notificações</button></div>';
     const button = shell.querySelector("#notificationsButton");
