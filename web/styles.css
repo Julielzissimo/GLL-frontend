@@ -6820,6 +6820,7 @@ html.is-loading { overflow: hidden; }
 }
 
 .notification-menu-item strong {
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -6960,8 +6961,22 @@ html.is-loading { overflow: hidden; }
     background: var(--color-overlay);
   }
 
+  /* Anchor the mobile panel to the topbar, rather than the bell. */
+  .topbar-actions,
+  .notification-menu-container {
+    position: static;
+  }
+
   .topbar-actions {
     gap: var(--space-xs);
+  }
+
+  .notification-dropdown {
+    right: var(--space-md);
+    min-width: 0;
+    width: min(360px, calc(100% - 2 * var(--space-md)));
+    max-width: calc(100% - 2 * var(--space-md));
+    max-height: min(70dvh, 480px);
   }
 
   .topbar-icon-button {

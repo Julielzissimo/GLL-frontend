@@ -72,3 +72,22 @@ export const OperacaoBloqueante = {
   name: "Menu durante operação bloqueante",
   render: navigationWhileLoading,
 };
+
+// Uses the application header and styles to review the responsive notification panel.
+export const Notificacoes = {
+  name: "Notificações no cabeçalho",
+  parameters: { layout: "fullscreen" },
+  render: async () => {
+    const { default: html } = await import("../../web/index.html?raw");
+    const shell = document.createElement("div");
+    shell.innerHTML = html.match(/<header id="appTopbar"[\s\S]*?<\/header>/)[0];
+    const menu = shell.querySelector("#notificationsMenu");
+    menu.innerHTML = '<div class="notification-menu-heading">Notificações</div>' + Array.from({length: 8}, () => '<button type="button" class="notification-menu-item"><span class="notification-menu-icon">' + icon("bell") + '</span><span><strong>Documento de abertura e encerramento do livro diário</strong><small>Vencido há 5 dias.</small></span></button>').join('') + '<div class="notification-menu-footer"><button type="button">Limpar notificações</button></div>';
+    const button = shell.querySelector("#notificationsButton");
+    const toggle = (open) => { menu.classList.toggle("hidden", !open); button.setAttribute("aria-expanded", String(open)); };
+    button.onclick = () => toggle(menu.classList.contains("hidden"));
+    shell.onkeydown = (event) => { if (event.key === "Escape") { toggle(false); button.focus(); } };
+    toggle(true);
+    return shell;
+  },
+};
