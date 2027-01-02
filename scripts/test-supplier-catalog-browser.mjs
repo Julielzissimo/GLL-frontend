@@ -43,9 +43,8 @@ try {
     window.catalog=createSupplierCatalog({getClient:async()=>client,getOrganization:()=>"org",notify:()=>{}});
     document.getElementById("searchSupplierCatalog").click();
   });
-  await page.getByRole("button",{name:"Preencher dados"}).click();
-  assert.equal(await page.locator("#quotationItemManufacturer").inputValue(),"Fabricante");
-  assert.equal(await page.locator("#quotationItemBrand").inputValue(),"Marca");
+  await page.getByRole("button",{name:"Adicionar"}).click();
+  assert.equal(await page.locator("#quotationItemManufacturer").inputValue(),"Marca / Fabricante");
   assert.equal(await page.locator("#catalogReferences a").count(),1);
   const saved=await page.evaluate(()=>window.catalog.quotationData());
   assert.equal(saved.catalog_snapshot.cost,12); assert.equal(saved.catalog_references[0].id,2);

@@ -564,7 +564,7 @@ function client(db = backend(), auth = { session: { user } }, config = {}) {
     downloadButtonAttributes, downloadButtonContent, runButtonDownload,
     GLLDesignSystem: { ICONS: { close: "close", success: "success", warning: "warning", error: "error", info: "info" } },
     bidFollowupCalls, toastCalls,
-    createSupplierCatalog: () => ({ showPage: async () => {}, setQuotation() {}, quotationData: () => ({}) , reset() {} }),
+    createSupplierCatalog: () => ({ showPage: async () => {}, setQuotation() {}, quotationData: () => ({}), reset() {}, displayBrand: () => "", confirmQuotationBrandChange: () => true }),
     createBidPendenciesFeature: () => ({ renderHome() {}, renderBid() {}, reset() {} }),
     createBidFollowupFeature: (options = {}) => {
       bidFollowupCalls.onNotificationsChanged = options.onNotificationsChanged;

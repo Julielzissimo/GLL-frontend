@@ -8399,7 +8399,7 @@ function renderQuotationItems() {
           <td class="numeric">${money(item.minimum_bid)}</td>
           <td><strong class="table-item-description"${descriptionTooltip}>${escapeHtml(description || "—")}</strong>${item.model ? `<small class="table-secondary">Modelo: ${escapeHtml(item.model)}</small>` : ""}
             ${(item.catalog_references || []).map(ref => `<small class="table-secondary"><a href="${escapeHtml(catalogLink(ref))}" target="_blank" rel="noopener noreferrer">${escapeHtml(ref.supplier_name + " — " + ref.title)}</a></small>`).join("")}</td>
-          <td>${escapeHtml(item.manufacturer || "—")}</td>
+          <td>${escapeHtml(supplierCatalog.displayBrand(item.product_brand, item.manufacturer) || "—")}</td>
           <td class="numeric">${money(item.estimated_value)}</td>
           <td class="numeric">${money(item.supplier_cost)}</td>
           <td class="numeric">${formatQuotationFinalBidMargin(item)}</td>
@@ -8500,11 +8500,10 @@ function loadQuotationItem(itemId) {
   const item = currentQuotationItems().find((row) => Number(row.id) === Number(itemId));
   if (!item) return;
   appState.currentQuotationItemId = item.id;
-  supplierCatalog.setQuotation(item);
   refs.quotationItemNumber.value = formatNumber(item.item_number);
   refs.quotationItemDescription.value = item.description;
   refs.quotationItemModel.value = item.model;
-  refs.quotationItemManufacturer.value = item.manufacturer;
+  supplierCatalog.setQuotation(item);
   refs.quotationItemTechnicalText.value = item.technical_text;
   appState.quotationSupplierLinksDraft = [...item.supplier_links];
   appState.quotationTechnicalSpecificationsDraft = item.technical_specifications.map((specification) => ({ ...specification }));
@@ -8559,6 +8558,7 @@ async function saveQuotationItem(event) {
     refs.quotationItemFormError.textContent = "Salve o orçamento antes de cadastrar itens.";
     return;
   }
+  if (!supplierCatalog.confirmQuotationBrandChange()) return;
   try {
     const isEditing = Boolean(appState.currentQuotationItemId);
     const itemNumber = parseIntRequired(refs.quotationItemNumber.value, "ITEM");
@@ -9733,7 +9733,7 @@ function bidItemToQuotationItem(bidItem, existingQuotationItem = {}) {
 }
 
 function formatQuotationBrandModel(item) {
-  return [item.manufacturer, item.model].map((value) => String(value || "").trim()).filter(Boolean).join(" / ");
+  return [supplierCatalog.displayBrand(item.product_brand, item.manufacturer), item.model].map((value) => String(value || "").trim()).filter(Boolean).join(" / ");
 }
 
 function splitBrandModel(value) {
