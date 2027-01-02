@@ -3893,6 +3893,14 @@
       "migrations": [
         "supabase/migrations/20270101203000_supplier_catalog.sql"
       ]
+    },
+    {
+      "id": "ISSUE-825",
+      "backend_commits": [],
+      "frontend_commits": [
+        "7924c3ffac11154f2f37214b5ba7b678b1ee749e"
+      ],
+      "migrations": []
     }
   ]
 }
