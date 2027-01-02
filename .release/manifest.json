@@ -3898,7 +3898,8 @@
       "id": "ISSUE-825",
       "backend_commits": [],
       "frontend_commits": [
-        "7924c3ffac11154f2f37214b5ba7b678b1ee749e"
+        "7924c3ffac11154f2f37214b5ba7b678b1ee749e",
+        "15877754e9289c23871f67006166ef31b6aa3667"
       ],
       "migrations": []
     }
