@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCsv, validateRows, readCatalogFile } from "../web/catalog-import.js";
-import { catalogLink, productReference } from "../web/supplier-catalog.js";
+import { catalogLink, productReference, formatCatalogCost, parseCatalogCost } from "../web/supplier-catalog.js";
 
 test("CSV aceita campos opcionais vazios e valores brasileiros", () => {
   const rows = parseCsv('\uFEFFValor do produto;Descrição técnica;Título;Marca;Modelo\r\n12,50;"Texto; com separador";Produto;;\r\n;;;;\r\n');
@@ -25,4 +25,16 @@ test("referência aponta para a rota autenticada e preserva título", () => {
   assert.equal(url.searchParams.get("page"), "fornecedores");
   assert.equal(url.searchParams.get("produto"), "2");
   assert.equal(ref.supplier_name, "Fornecedor");
+});
+
+test("custo opcional é formatado em pt-BR e convertido sem multiplicar decimais", () => {
+  for (const [input, expected] of [["",null],["0",0],["189",189],["189,9",189.9],["189,90",189.9],["1.234,56",1234.56],["189.90",189.9]]) {
+    assert.equal(parseCatalogCost(input), expected);
+    assert.equal(parseCatalogCost(formatCatalogCost(expected)), expected);
+  }
+  assert.equal(formatCatalogCost(189.9), "189,90");
+  assert.equal(formatCatalogCost(0), "0,00");
+  assert.equal(formatCatalogCost(null), "");
+  assert.throws(() => parseCatalogCost("12,345"));
+  assert.throws(() => parseCatalogCost("abc"));
 });
