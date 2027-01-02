@@ -14,12 +14,27 @@ export function catalogLink(reference, base = location.href) {
   url.searchParams.set("produto", reference.id);
   return url.href;
 }
+export function displayBrand(brand, manufacturer) {
+  const values = [brand, manufacturer].map(v => String(v || "").trim()).filter(Boolean);
+  if (values.length === 2 && (values[1] === values[0] || values[1].startsWith(values[0] + " / "))) return values[1];
+  return [...new Set(values)].join(" / ");
+}
+function splitBrand(value, brand = "", manufacturer = "") {
+  const text = String(value || "").trim();
+  if (text === displayBrand(brand, manufacturer)) return { brand, manufacturer };
+  const parts = text.split(" / ");
+  return parts.length > 1 ? { brand:parts.shift(), manufacturer:parts.join(" / ") } : { brand:"", manufacturer:text };
+}
+function confirmBrandReplacement(value, brand, manufacturer) {
+  return !brand || !manufacturer || brand === manufacturer || [brand, manufacturer].every(v => String(value).includes(v)) ||
+    confirm("O campo possui marca e fabricante distintos. Substituir os valores existentes?");
+}
 export function productReference(p, s) {
   return { id:p.id, supplier_id:s.id, supplier_name:s.name, title:p.name };
 }
 export function createSupplierCatalog({ getClient, getOrganization, getUserName, notify }) {
   let suppliers = [], products = [], selected = null, selectedProduct = null, refs = [], snapshot = null;
-  let generation = 0, dialog = null, searchDialog = null;
+  let generation = 0, dialog = null, searchDialog = null, quotationBrand = { brand:"", manufacturer:"" };
   const page = document.getElementById("supplierCatalogPage");
   const client = async () => { const c = await getClient(); if (!c || !getOrganization()) throw new Error("Entre em uma organização para acessar o catálogo."); return c; };
   async function all(c, table) {
@@ -48,11 +63,12 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
     d.showModal(); setup?.(d); return d;
   }
   function formDialog(title, fields, initial, save) {
-    const html = '<form class="form-grid">' + fields.map(([key,label,type,required]) =>
-      '<label>' + esc(label) + (required ? " *" : "") + (type === "textarea"
+    const html = '<form class="form-grid">' + fields.map(([key,label,type,required]) => {
+      if (type === "checkbox") return '<label class="checkbox-field"><input name="' + key + '" type="checkbox" ' + (initial[key] === true ? "checked" : "") + ' /><span>' + esc(label) + '</span></label>';
+      return '<label>' + esc(label) + (required ? " *" : "") + (type === "textarea"
         ? '<textarea name="' + key + '" rows="3" ' + (required ? "required" : "") + '>' + esc(initial[key]) + '</textarea>'
-        : type === "checkbox" ? '<input name="' + key + '" type="checkbox" ' + (initial[key] === true ? "checked" : "") + ' />'
-        : '<input name="' + key + '" type="' + (type || "text") + '" value="' + esc(initial[key]) + '" ' + (required ? "required" : "") + (type === "number" ? ' min="0" step="0.01"' : "") + ' />') + '</label>').join("") +
+        : '<input name="' + key + '" type="' + (type || "text") + '" value="' + esc(initial[key]) + '" ' + (required ? "required" : "") + (type === "number" ? ' min="0" step="0.01"' : "") + ' />') + '</label>';
+    }).join("") +
       '<p class="form-error" role="alert"></p><div class="button-row end"><button class="primary-action" type="submit">Salvar</button></div></form>';
     modal(title, html, d => {
       const form = d.querySelector("form");
@@ -81,8 +97,13 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
   function editProduct(p = {}) {
     if (!selected) return;
     formDialog(p.id ? "Editar produto" : "Novo produto",
-      [["name","Título","text",true],["technical_text","Descrição técnica","textarea",true],["brand","Marca","text"],["manufacturer","Fabricante","text"],["model","Modelo","text"],["product_url","Link do produto","url"],["cost","Valor do produto","number"],["freight_included","Frete incluso","checkbox"]],
-      p, data => { if (data.product_url && !safeUrl(data.product_url)) throw new Error("Informe um link HTTP ou HTTPS."); return mutate("supplier_products", p.id, { ...data, supplier_id:selected }); });
+      [["name","Título","text",true],["technical_text","Descrição técnica","textarea",true],["brand_manufacturer","Marca/Fabricante","text"],["model","Modelo","text"],["product_url","Link do produto","url"],["cost","Valor do produto","number"],["freight_included","Frete incluso","checkbox"]],
+      { ...p, brand_manufacturer:displayBrand(p.brand, p.manufacturer) }, data => {
+        if (data.product_url && !safeUrl(data.product_url)) throw new Error("Informe um link HTTP ou HTTPS.");
+        if (!confirmBrandReplacement(data.brand_manufacturer, p.brand, p.manufacturer)) throw new Error("Alteração cancelada.");
+        const { brand_manufacturer, ...rest } = data;
+        return mutate("supplier_products", p.id, { ...rest, ...splitBrand(brand_manufacturer, p.brand, p.manufacturer), supplier_id:selected });
+      });
   }
   async function remove(table, id) {
     if (!confirm("Excluir este registro? As cópias nos orçamentos serão preservadas.")) return;
@@ -102,7 +123,7 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
       '</section><section class="section-band">' + (s ? '<h2>' + esc(s.name) + '</h2><p>' + esc(s.contact) + '</p>' +
       '<div class="button-row"><button class="quiet-action" data-action="edit-supplier">Editar fornecedor</button><button class="danger-action" data-action="delete-supplier">Excluir fornecedor</button></div>' +
       '<h3>Produtos</h3><div class="button-row"><button class="primary-action" data-action="new-product">Novo produto</button><button class="quiet-action" data-action="import">Importar CSV/XLSX</button></div>' +
-      (list.map(p => '<article class="catalog-product ' + (String(p.id) === String(selectedProduct) ? "catalog-highlight" : "") + '"><h3>' + esc(p.name) + '</h3><p>' + esc(p.technical_text) + '</p><p>' + esc([p.brand,p.manufacturer,p.model].filter(Boolean).join(" · ")) + '</p><p>' + money(p.cost) + (p.freight_included === true ? " · Frete incluso" : p.freight_included === false ? " · Frete não incluso" : "") + ' · Atualizado ' + date(p.updated_at) + '</p>' +
+      (list.map(p => '<article class="catalog-product ' + (String(p.id) === String(selectedProduct) ? "catalog-highlight" : "") + '"><h3>' + esc(p.name) + '</h3><p>' + esc(p.technical_text) + '</p><p>' + esc([displayBrand(p.brand,p.manufacturer),p.model].filter(Boolean).join(" · ")) + '</p><p>' + money(p.cost) + (p.freight_included === true ? " · Frete incluso" : p.freight_included === false ? " · Frete não incluso" : "") + ' · Atualizado ' + date(p.updated_at) + '</p>' +
         '<div class="button-row"><button class="quiet-action" data-edit="' + p.id + '">Editar</button><button class="quiet-action" data-history="' + p.id + '">Histórico de custos</button><button class="danger-action" data-delete="' + p.id + '">Excluir</button></div></article>').join("") || '<p>Nenhum produto cadastrado.</p>') : '<p>Selecione um fornecedor para consultar seus produtos.</p>') + '</section></div>';
   }
   page?.addEventListener("click", e => {
@@ -169,18 +190,25 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
   function setQuotation(item = {}) {
     refs = Array.isArray(item.catalog_references) ? structuredClone(item.catalog_references) : [];
     snapshot = item.catalog_snapshot ? structuredClone(item.catalog_snapshot) : null;
-    const brand = document.getElementById("quotationItemBrand"); if (brand) brand.value = item.product_brand || "";
+    quotationBrand = { brand:item.product_brand || "", manufacturer:item.manufacturer || "" };
+    const field = document.getElementById("quotationItemManufacturer");
+    if (field) field.value = displayBrand(quotationBrand.brand, quotationBrand.manufacturer);
     renderReferences();
   }
   function quotationData() {
-    return { catalog_references:structuredClone(refs), catalog_snapshot:snapshot, product_brand:document.getElementById("quotationItemBrand").value.trim() };
+    const value = document.getElementById("quotationItemManufacturer").value.trim();
+    const parts = splitBrand(value, quotationBrand.brand, quotationBrand.manufacturer);
+    // The quotation and bid use the original single Marca/Fabricante field.
+    return { catalog_references:structuredClone(refs), catalog_snapshot:snapshot,
+      product_brand:parts.brand, manufacturer:displayBrand(parts.brand, parts.manufacturer) };
   }
   function choose(p, s, fill) {
     const r = productReference(p, s);
     if (fill) {
-      const ids = ["quotationItemModel","quotationItemManufacturer","quotationItemTechnicalText","quotationItemSupplierCost","quotationItemBrand"];
+      const ids = ["quotationItemModel","quotationItemManufacturer","quotationItemTechnicalText","quotationItemSupplierCost"];
       if (ids.some(id => document.getElementById(id).value.trim()) && !confirm("Substituir os campos de produto e custo já preenchidos? O item do edital será preservado.")) return;
-      const values = [p.model, p.manufacturer, p.technical_text, p.cost == null ? "" : money(p.cost), p.brand];
+      const values = [p.model, displayBrand(p.brand,p.manufacturer), p.technical_text, p.cost == null ? "" : money(p.cost)];
+      quotationBrand = { brand:p.brand || "", manufacturer:p.manufacturer || "" };
       ids.forEach((id, i) => { const el = document.getElementById(id); el.value = values[i] || ""; el.dispatchEvent(new Event("input", { bubbles:true })); });
       snapshot = { ...r, model:p.model, brand:p.brand, manufacturer:p.manufacturer, technical_text:p.technical_text, cost:p.cost, freight_included:p.freight_included, product_url:p.product_url };
     }
@@ -199,7 +227,7 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
         });
         results.innerHTML = matches.map(p => {
           const s = suppliers.find(x => x.id === p.supplier_id);
-          return '<article class="catalog-product"><h3>' + esc(p.name) + '</h3><p>' + esc(s.name) + ' · ' + money(p.cost) + ' · ' + date(p.updated_at) + '</p><p>' + esc(p.model) + ' ' + esc(p.brand) + '</p><div class="button-row"><button type="button" class="primary-action" data-fill="' + p.id + '">Preencher dados</button><button type="button" class="quiet-action" data-reference="' + p.id + '">Adicionar referência</button></div></article>';
+          return '<article class="catalog-product"><h3>' + esc(p.name) + '</h3><p>' + esc(s.name) + ' · ' + money(p.cost) + ' · ' + date(p.updated_at) + '</p><p>' + esc(p.model) + ' ' + esc(displayBrand(p.brand,p.manufacturer)) + '</p><div class="button-row"><button type="button" class="primary-action" data-fill="' + p.id + '">Adicionar</button><button type="button" class="quiet-action" data-reference="' + p.id + '">Incluir como referência</button></div></article>';
         }).join("") || "<p>Nenhum produto encontrado.</p>";
       };
       query.oninput = paint; filter.onchange = paint;
@@ -221,5 +249,8 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
     else if (selectedProduct) page.querySelector(".catalog-highlight")?.scrollIntoView({ block:"nearest" });
   }
   function reset() { generation++; suppliers = []; products = []; selected = selectedProduct = null; refs = []; snapshot = null; if (page) page.innerHTML = ""; }
-  return { showPage, setQuotation, quotationData, reset };
+  function confirmQuotationBrandChange() {
+    return confirmBrandReplacement(document.getElementById("quotationItemManufacturer").value, quotationBrand.brand, quotationBrand.manufacturer);
+  }
+  return { showPage, setQuotation, quotationData, reset, displayBrand, confirmQuotationBrandChange };
 }

@@ -37,6 +37,7 @@ export function validateRows(rows) {
     if (row.every(v => !String(v ?? "").trim())) return;
     const get = name => String(row[headers.indexOf(name)] ?? "").trim();
     const [rawCost, technical_text, name, brand, model] = names.map(get);
+    const manufacturer = get("fabricante") || get("marca/fabricante");
     let cost = null;
     if (rawCost) {
       const cleaned = rawCost.replace(/^R\$\s*/, "").replace(/\s/g, "");
@@ -45,7 +46,7 @@ export function validateRows(rows) {
       else cost = Number(numeric);
     }
     if (!name || !technical_text) errors.push("Linha " + (index + 2) + ": informe título e descrição técnica.");
-    result.push({ name, technical_text, brand, model, cost });
+    result.push({ name, technical_text, brand, model, cost, ...(manufacturer ? { manufacturer } : {}) });
   });
   if (!result.length) errors.push("O arquivo não contém produtos.");
   if (result.length > 1000) errors.push("Importe até 1.000 produtos por arquivo.");
