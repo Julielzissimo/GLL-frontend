@@ -3902,6 +3902,14 @@
         "15877754e9289c23871f67006166ef31b6aa3667"
       ],
       "migrations": []
+    },
+    {
+      "id": "ISSUE-828",
+      "backend_commits": [],
+      "frontend_commits": [
+        "92b1b6b39b575a081acba710bdf3524a01fe32e7"
+      ],
+      "migrations": []
     }
   ]
 }

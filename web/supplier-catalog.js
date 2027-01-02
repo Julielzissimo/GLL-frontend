@@ -14,6 +14,22 @@ export function catalogLink(reference, base = location.href) {
   url.searchParams.set("produto", reference.id);
   return url.href;
 }
+export function formatCatalogCost(value) {
+  if (value === null || value === undefined || value === "") return "";
+  return Number(value).toLocaleString("pt-BR", { minimumFractionDigits:2, maximumFractionDigits:2 });
+}
+export function parseCatalogCost(value) {
+  let raw = String(value ?? "").trim().replace(/^R\$/, "").replace(/\s/g, "");
+  if (!raw) return null;
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(raw) || /^\d+(?:,\d{1,2})?$/.test(raw)) {
+    raw = raw.replace(/\./g, "").replace(",", ".");
+  } else if (!/^\d+\.\d{1,2}$/.test(raw)) {
+    throw new Error("Informe um valor de produto válido, com até duas casas decimais.");
+  }
+  const number = Number(raw);
+  if (!Number.isFinite(number) || number >= 1e12) throw new Error("Valor do produto fora do limite.");
+  return Math.round(number * 100) / 100;
+}
 export function displayBrand(brand, manufacturer) {
   const values = [brand, manufacturer].map(v => String(v || "").trim()).filter(Boolean);
   if (values.length === 2 && (values[1] === values[0] || values[1].startsWith(values[0] + " / "))) return values[1];
@@ -64,6 +80,7 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
   }
   function formDialog(title, fields, initial, save, productForm = false) {
     const html = '<form class="form-grid' + (productForm ? " catalog-product-form" : "") + '">' + fields.map(([key,label,type,required]) => {
+      if (type === "money") return '<label>' + esc(label) + '<input name="' + key + '" type="text" inputmode="decimal" placeholder="R$ 0,00" value="' + esc(formatCatalogCost(initial[key])) + '" /></label>';
       if (type === "checkbox") return '<label class="checkbox-field"><input name="' + key + '" type="checkbox" ' + (initial[key] === true ? "checked" : "") + ' /><span>' + esc(label) + '</span></label>';
       return '<label' + (productForm && key === "technical_text" ? ' class="catalog-technical-field"' : "") + '>' + esc(label) + (required ? " *" : "") + (type === "textarea"
         ? '<textarea ' + (productForm ? 'class="auto-grow-textarea" ' : "") + 'name="' + key + '" rows="3" ' + (required ? "required" : "") + '>' + esc(initial[key]) + '</textarea>'
@@ -72,6 +89,14 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
       '<p class="form-error" role="alert"></p><div class="button-row end"><button class="primary-action" type="submit">Salvar</button></div></form>';
     modal(title, html, d => {
       const form = d.querySelector("form");
+      const costField = form.elements.namedItem("cost");
+      if (costField) {
+        costField.addEventListener("input", () => costField.setCustomValidity(""));
+        costField.addEventListener("blur", () => {
+          try { costField.value = formatCatalogCost(parseCatalogCost(costField.value)); costField.setCustomValidity(""); }
+          catch (error) { costField.setCustomValidity(error.message); }
+        });
+      }
       const textarea = productForm && form.querySelector("textarea");
       if (textarea) {
         const resize = () => { textarea.style.height = "auto"; textarea.style.height = textarea.scrollHeight + "px"; };
@@ -82,9 +107,11 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
         e.preventDefault(); const button = form.querySelector("button"); button.disabled = true;
         const data = Object.fromEntries(new FormData(form));
         for (const [key,,type] of fields) if (type === "checkbox") data[key] = form.elements[key].checked;
-        if (Object.hasOwn(data, "cost")) data.cost = data.cost === "" ? null : Number(data.cost);
-        if (Object.hasOwn(data, "freight_included") && data.cost == null) data.freight_included = null;
-        try { await save(data); d.close(); } catch (error) { form.querySelector("[role=alert]").textContent = error.message; }
+        try {
+          if (Object.hasOwn(data, "cost")) data.cost = parseCatalogCost(data.cost);
+          if (Object.hasOwn(data, "freight_included") && data.cost == null) data.freight_included = null;
+          await save(data); d.close();
+        } catch (error) { form.querySelector("[role=alert]").textContent = error.message; }
         finally { button.disabled = false; }
       };
     });
@@ -103,7 +130,7 @@ export function createSupplierCatalog({ getClient, getOrganization, getUserName,
   function editProduct(p = {}) {
     if (!selected) return;
     formDialog(p.id ? "Editar produto" : "Novo produto",
-      [["name","Título","text",true],["brand_manufacturer","Marca/Fabricante","text"],["technical_text","Descrição técnica","textarea",true],["model","Modelo","text"],["product_url","Link do produto","url"],["cost","Valor do produto","number"],["freight_included","Frete incluso","checkbox"]],
+      [["name","Título","text",true],["brand_manufacturer","Marca/Fabricante","text"],["technical_text","Descrição técnica","textarea",true],["model","Modelo","text"],["product_url","Link do produto","url"],["cost","Valor do produto","money"],["freight_included","Frete incluso","checkbox"]],
       { ...p, brand_manufacturer:displayBrand(p.brand, p.manufacturer) }, data => {
         if (data.product_url && !safeUrl(data.product_url)) throw new Error("Informe um link HTTP ou HTTPS.");
         if (!confirmBrandReplacement(data.brand_manufacturer, p.brand, p.manufacturer)) throw new Error("Alteração cancelada.");
