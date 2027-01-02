@@ -10249,3 +10249,12 @@ button.history-row:hover {
 }
 .catalog-highlight { outline: 2px solid var(--gll-focus); }
 @media (max-width: 768px) { .catalog-columns { grid-template-columns: minmax(0, 1fr); } }
+
+.catalog-product-form > label { align-self: start; min-width: 0; }
+.catalog-product-form > .catalog-technical-field,
+.catalog-product-form > .form-error,
+.catalog-product-form > .button-row { grid-column: 1 / -1; }
+.catalog-product-form > .checkbox-field { align-self: end; }
+@media (max-width: 600px) {
+  .catalog-product-form { grid-template-columns: minmax(0, 1fr); }
+}
